@@ -1,7 +1,7 @@
 ---
 name: pitt-library-catalog
 description: Search the University of Pittsburgh Library System catalog (PittCat, Alma) through its public SRU interface for books, journals, manuscripts, and e-resources, including the East Asian Library. Use this skill whenever the user wants to look up items at Pitt or the University of Pittsburgh, check whether Pitt holds a book and where it is shelved, search by title/author/subject/ISBN/OCLC/call number, read MARC records with vernacular (880) script fields, or compare Pitt holdings with other libraries. Returns call numbers, locations, availability, and online access.
-version: 1.1.4
+version: 1.2.0
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -27,6 +27,21 @@ https://pitt.alma.exlibrisgroup.com/view/sru/01PITT_INST
 ### Use Alma SRU, not the Primo API
 
 PittCat runs on Ex Libris Primo VE. The Primo REST API returns JSON but needs an API key issued by Pitt. Alma SRU is open and needs no key. Give people the Primo VE record link (view `01PITT_INST:01PITT_INST`) to open in a browser.
+
+### A zero is not a "no"
+
+One search that returns 0 does not show that the library lacks the book. A full citation often misses because of a subtitle, an accent (Cœdès, Śrīvijaya), a hyphen, or a reprint under a new title.
+
+- **To check whether a library has a known book, use `find`, not `search`.** It tries several wordings (full title with author, main title, first words of the title, plain-ASCII spelling, then looser steps) and stops at the first one that gives records.
+
+  ```bash
+  python scripts/pitt_api.py find --title "The Indianized States of Southeast Asia" --author "George Cœdès"
+  ```
+
+- The answer has a `status`. **found**: the title matched; still read the record. **possible**: only the author and a few title words matched; it may be a reprint under another title, or other books by the same author. **not_found**: none of the steps matched.
+- **Report `not_found` as "not found by these searches, unchecked", never as "the library does not have it".** Give the person a link to the library's website search to check by hand.
+- The keyword index (`alma.all_for_ui`) and the author index (`alma.creator`) match a **phrase**. `author="George Cœdès"` gives 0 because the heading is "Cœdès, George"; search the surname alone.
+- For Chinese, Japanese, and Korean keywords, search the traditional form, the simplified form, and the romanization, and merge by `mms_id`.
 
 ### Holdings are in the AVA and AVE fields
 

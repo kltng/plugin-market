@@ -1,7 +1,7 @@
 ---
 name: alma-sru-catalogs
 description: Search 21 research library catalogs at once through their public Alma SRU interfaces (no API key) — Michigan, Princeton, Yale, Penn, MIT, Duke, Pittsburgh, Illinois, UC Berkeley, UCLA, Toronto, Oxford (Bodleian), Cambridge, Edinburgh, Sydney, and six Taiwan universities (National Taiwan University 臺大, NCCU 政大, NCKU 成大, NSYSU 中山, NCHU 中興, CCU 中正). Use this skill whenever the user wants to find which libraries hold a book, compare holdings across universities, search UK/Canadian/Australian/Taiwanese university catalogs, compare subject headings and classification across cataloging traditions (LCSH vs Taiwan's Chinese headings), look up items at any of these libraries by title/author/subject/ISBN/OCLC/call number, or read MARC records with vernacular (880) Chinese/Japanese/Korean script. Returns call numbers, locations, availability, and online access per library.
-version: 1.1.4
+version: 1.2.0
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -57,6 +57,21 @@ The six Taiwan libraries catalog in Chinese:
 - Call numbers use the **Chinese classification** 中文圖書分類法 (`084 $2 ncsclt`), e.g. `626.01`, not LC.
 - Records may be in Japanese too (`language=jpn`).
 - Other Taiwan universities (NTHU, NYCU, NCU, NTNU, Academia Sinica) did not answer at guessed institution codes. Hong Kong's JULAC libraries answer HTTP 401: their SRU is closed.
+
+### A zero is not a "no"
+
+One search that returns 0 does not show that the library lacks the book. A full citation often misses because of a subtitle, an accent (Cœdès, Śrīvijaya), a hyphen, or a reprint under a new title.
+
+- **To check whether a library has a known book, use `find`, not `search`.** It tries several wordings (full title with author, main title, first words of the title, plain-ASCII spelling, then looser steps) and stops at the first one that gives records.
+
+  ```bash
+  python scripts/alma_sru.py find --library umich,princeton,toronto --title "The Indianized States of Southeast Asia" --author "George Cœdès"
+  ```
+
+- The answer has a `status`. **found**: the title matched; still read the record. **possible**: only the author and a few title words matched; it may be a reprint under another title, or other books by the same author. **not_found**: none of the steps matched.
+- **Report `not_found` as "not found by these searches, unchecked", never as "the library does not have it".** Give the person a link to the library's website search to check by hand.
+- The keyword index (`alma.all_for_ui`) and the author index (`alma.creator`) match a **phrase**. `author="George Cœdès"` gives 0 because the heading is "Cœdès, George"; search the surname alone.
+- For Chinese, Japanese, and Korean keywords, search the traditional form, the simplified form, and the romanization, and merge by `mms_id`.
 
 ### Holdings are in the AVA and AVE fields
 

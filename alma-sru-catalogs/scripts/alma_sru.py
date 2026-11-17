@@ -420,6 +420,75 @@ class AlmaSRU:
                 break
         return records[:max_results]
 
+    def find(self, title: str, author: Optional[str] = None, limit: int = 5) -> Dict[str, Any]:
+        """
+        Check whether the library has a known book. Tries several wordings,
+        from strict to loose, and stops at the first one that gives records.
+
+        One search with the full citation often gives 0 for a book the library
+        has (subtitle words, accents, hyphens, a different form of the author's
+        name). Returns {"status" (found, possible, or not_found), "found",
+        "matched_by", "total", "records", "tried", "note"}. When nothing matches, "note" says the result is "not found by
+        these searches", which is weaker than "the library does not have it".
+        """
+        main = re.split(r"\s*[:;=/]\s+|\s+[-–—]\s+", title.strip())[0].strip() or title.strip()
+        surname = ""
+        if author:
+            first = re.split(r"\s+(?:and|&)\s+|;", author.strip())[0].strip()
+            if "," in first:
+                surname = first.split(",")[0].strip()          # "Wolters, O. W." -> Wolters
+            else:
+                # "W. P. Groeneveldt" -> Groeneveldt. The author index matches a phrase,
+                # so "George Cœdès" would miss the heading "Cœdès, George".
+                surname = first.split()[-1]
+        words = [w for w in _normalize(main).split() if len(w) > 3 and w not in _STOPWORDS]
+        key = " ".join(sorted(words, key=len, reverse=True)[:3])
+
+        def variants(text: str) -> List[str]:
+            folded = _fold(text)
+            return [text] if folded == text else [text, folded]
+
+        plans: List[tuple] = []   # (label, fields, strict)
+        for t in variants(title.strip()):
+            if surname:
+                for a in variants(surname):
+                    plans.append(("full title + author", {"title": t, "author": a}, True))
+            plans.append(("full title", {"title": t}, True))
+        if main != title.strip():
+            for t in variants(main):
+                if surname:
+                    for a in variants(surname):
+                        plans.append(("main title + author", {"title": t, "author": a}, True))
+                plans.append(("main title", {"title": t}, True))
+        # the first words of the title: a citation often adds or changes the end
+        head = " ".join(_fold(main).replace(",", " ").split()[:5])
+        if surname and len(head.split()) >= 3 and head != _fold(main):
+            plans.append(("first words of title + author", {"title": head, "author": _fold(surname)}, True))
+        if key and surname:
+            plans.append(("title keywords + author", {"title": key, "author": _fold(surname)}, False))
+        if surname:
+            # last resort: the author with one title word. Finds reprints under a new title.
+            for w in sorted(words, key=len, reverse=True)[:3]:
+                plans.append(("author + one title word", {"keyword": w, "author": _fold(surname)}, False))
+
+        tried, seen = [], set()
+        for label, fields, strict in plans:
+            signature = tuple(sorted(fields.items()))
+            if signature in seen:
+                continue
+            seen.add(signature)
+            result = self.search(limit=limit, **fields)
+            tried.append({"step": label, "query": result["query"], "total": result["total"]})
+            if result["total"]:
+                return {
+                    "status": "found" if strict else "possible",
+                    "found": strict, "matched_by": label, "total": result["total"],
+                    "records": result["records"], "tried": tried,
+                    "note": "" if strict else POSSIBLE_NOTE,
+                }
+        return {"status": "not_found", "found": False, "matched_by": None, "total": 0,
+                "records": [], "tried": tried, "note": NOT_FOUND_NOTE}
+
     def get_record(self, mms_id: str, raw: bool = False) -> Optional[Dict[str, Any]]:
         """Fetch one record by its MMS ID. Returns None if not found."""
         result = self.search(mms_id=str(mms_id), limit=1, raw=raw)
@@ -527,6 +596,37 @@ def _normalize(text: str) -> str:
     text = "".join(c for c in text if not unicodedata.combining(c))
     text = re.sub(r"[^\w\s]", " ", text)
     return " ".join(text.split())
+
+
+_STOPWORDS = {"with", "from", "into", "that", "this", "their", "about", "notes", "history",
+              "study", "studies", "introduction", "volume", "edition"}
+
+NOT_FOUND_NOTE = (
+    "Not found by these searches. This is not proof that the library does not have it: "
+    "the record may use another spelling, script, or title. Report it as 'not found, "
+    "unchecked', and try another form of the title, the ISBN or OCLC number, or the "
+    "library's website search."
+)
+
+POSSIBLE_NOTE = (
+    "Possible match only: the author and a few title words match, not the title. Read the "
+    "records. The book may be here under another title (a reprint or a translation), or "
+    "these may be other books by the same author."
+)
+
+ZERO_HINT = (
+    "0 results is not proof that the library has nothing. Try: fewer words; the other "
+    "script (characters, simplified/traditional, romanization); a subject heading with "
+    "its parts separated by ' -- '; or 'find --title ... --author ...' for a known book."
+)
+
+
+def _fold(text: str) -> str:
+    """Plain-ASCII form of Latin text: Cœdès -> Coedes, Śrīvijaya -> Srivijaya. CJK is kept."""
+    text = text.replace("œ", "oe").replace("Œ", "Oe").replace("æ", "ae").replace("Æ", "Ae")
+    text = text.replace("ß", "ss").replace("ø", "o").replace("Ø", "O").replace("đ", "d").replace("Đ", "D")
+    decomposed = unicodedata.normalize("NFKD", text)
+    return unicodedata.normalize("NFC", "".join(c for c in decomposed if not unicodedata.combining(c)))
 
 
 def title_matches(record: Dict[str, Any], term: str) -> bool:
@@ -703,6 +803,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                    help="Drop records whose year is a placeholder such as #### or 19uu")
     s.add_argument("--json", action="store_true", help="Print JSON instead of a short list")
 
+    f = sub.add_parser("find", help="Check whether libraries have a known book (tries several wordings)")
+    f.add_argument("--library", required=True, help="Library key, comma list, or 'all' (see: libraries)")
+    f.add_argument("--title", required=True)
+    f.add_argument("--author")
+    f.add_argument("--limit", type=int, default=3)
+    f.add_argument("--json", action="store_true")
+
     r = sub.add_parser("record", help="Fetch one record by MMS ID")
     r.add_argument("--library", required=True, help="Library key (see: libraries)")
     r.add_argument("mms_id")
@@ -736,10 +843,41 @@ def main(argv: Optional[List[str]] = None) -> int:
             if shown:
                 print(f"{result['total']} results (showing {args.start}–{args.start + shown - 1})\n")
             else:
-                print(f"{result['total']} results\n")
+                print(f"{result['total']} results")
+                print(ZERO_HINT + "\n" if not result["total"] else "")
             for rec in result["records"]:
                 _print_summary(rec)
                 print()
+        return 0
+
+    if args.command == "find":
+        results = {}
+        for key in resolve_libraries(args.library):
+            try:
+                results[key] = AlmaSRU(key).find(args.title, author=args.author, limit=args.limit)
+            except (SRUError, ET.ParseError) + NETWORK_ERRORS as e:
+                results[key] = {"status": "error", "error": str(e), "records": [], "tried": []}
+        if args.json:
+            print(json.dumps(results, ensure_ascii=False, indent=2))
+            return 0
+        for key, result in results.items():
+            print(f"=== {LIBRARIES[key]['name']} ({key})")
+            if result["status"] == "error":
+                print(f"  ERROR: {result['error']}\n")
+                continue
+            for step in result["tried"]:
+                print(f"  tried {step['step']}: {step['total']}")
+            if result["records"]:
+                word = "FOUND" if result["found"] else "POSSIBLE MATCH"
+                print(f"{word} by {result['matched_by']}: {result['total']} record(s)")
+                if result["note"]:
+                    print(result["note"])
+                print()
+                for rec in result["records"]:
+                    _print_summary(rec)
+                    print()
+            else:
+                print(f"NOT FOUND. {result['note']}\n")
         return 0
 
     rec = AlmaSRU(resolve_libraries(args.library)[0]).get_record(args.mms_id, raw=args.raw)

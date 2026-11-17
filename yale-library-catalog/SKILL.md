@@ -1,7 +1,7 @@
 ---
 name: yale-library-catalog
 description: Search the Yale University Library catalog (Alma) through its public SRU interface, and Yale LUX (libraries, museums, and archives) through its JSON API. Use this skill whenever the user wants to look up items at Yale, check whether Yale holds a book and where it is shelved, search by title/author/subject/ISBN/OCLC/call number, read MARC records with vernacular (880) script fields, find Yale museum objects, archives, people, or places in LUX, or compare Yale holdings with other libraries. Returns call numbers, locations, availability, and online access links.
-version: 1.1.4
+version: 1.2.0
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -41,6 +41,21 @@ LUX (lux.collections.yale.edu) searches the library catalog together with the Ya
 - Queries are JSON: `{"text": "明史"}`, `{"name": "Wen Zhengming"}`, `{"AND": [{"text": "Ming"}, {"producedBy": {"name": "Wen Zhengming"}}]}`.
 - `GET /api/search-info` lists every search term per scope; `GET /api/translate/{scope}?q=...` turns plain words into a JSON query.
 - Agent records give many name forms (e.g. 文徵明, Wen Zhengming, Wen, Cheng-ming, 衡山居士), which helps match names across catalogs.
+
+### A zero is not a "no"
+
+One search that returns 0 does not show that the library lacks the book. A full citation often misses because of a subtitle, an accent (Cœdès, Śrīvijaya), a hyphen, or a reprint under a new title.
+
+- **To check whether a library has a known book, use `find`, not `search`.** It tries several wordings (full title with author, main title, first words of the title, plain-ASCII spelling, then looser steps) and stops at the first one that gives records.
+
+  ```bash
+  python scripts/yale_api.py find --title "The Indianized States of Southeast Asia" --author "George Cœdès"
+  ```
+
+- The answer has a `status`. **found**: the title matched; still read the record. **possible**: only the author and a few title words matched; it may be a reprint under another title, or other books by the same author. **not_found**: none of the steps matched.
+- **Report `not_found` as "not found by these searches, unchecked", never as "the library does not have it".** Give the person a link to the library's website search to check by hand.
+- The keyword index (`alma.all_for_ui`) and the author index (`alma.creator`) match a **phrase**. `author="George Cœdès"` gives 0 because the heading is "Cœdès, George"; search the surname alone.
+- For Chinese, Japanese, and Korean keywords, search the traditional form, the simplified form, and the romanization, and merge by `mms_id`.
 
 ### Holdings are in the AVA and AVE fields
 

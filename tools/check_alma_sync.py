@@ -26,11 +26,12 @@ COPIES = [
 FUNCTIONS = [
     "parse_marc", "_fields", "_sub", "_text", "_vernacular", "_paired", "_display",
     "holdings", "_normalize", "title_matches", "has_known_year", "_heading", "subject_headings",
-    "classifications",
+    "classifications", "_fold",
 ]
-METHODS = ["_retry_after_seconds", "_raise_diagnostics", "quote_term", "build_cql", "search_all", "get_record"]
+METHODS = ["_retry_after_seconds", "_raise_diagnostics", "quote_term", "build_cql", "search_all", "get_record", "find"]
 CONSTANTS = ["FIELD_INDEXES", "SORT_KEYS", "MAX_PAGE_SIZE", "NS", "_CJK", "SUBJECT_SOURCES", "CLASS_TAGS",
-             "MAX_ATTEMPTS", "RETRY_HTTP_CODES", "NETWORK_ERRORS", "HEADING_CODES", "SUBDIVISION_CODES"]
+             "MAX_ATTEMPTS", "RETRY_HTTP_CODES", "NETWORK_ERRORS", "HEADING_CODES", "SUBDIVISION_CODES",
+             "_STOPWORDS", "NOT_FOUND_NOTE", "POSSIBLE_NOTE", "ZERO_HINT"]
 
 
 def definitions(path: Path) -> dict:
