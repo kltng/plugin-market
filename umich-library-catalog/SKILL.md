@@ -1,7 +1,7 @@
 ---
 name: umich-library-catalog
 description: Search the University of Michigan Library catalog (Alma) through its public SRU interface for books, journals, manuscripts, microfilm, and e-resources, including its strong Asia Library holdings in Chinese, Japanese, and Korean. Use this skill whenever the user wants to look up items at U-M or "Michigan" libraries, check whether U-M holds a book and where it is shelved, search by title/author/subject/ISBN/OCLC/call number, read full MARC records with vernacular (880) script fields, or compare U-M holdings with Harvard, Columbia, or LOC. Returns call numbers, locations, availability, and online access.
-version: 1.1.3
+version: 1.2.0
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -26,7 +26,23 @@ https://umich.alma.exlibrisgroup.com/view/sru/01UMICH_INST
 
 ### Do not use Library Search (search.lib.umich.edu) or the Spectrum MCP
 
-U-M's public search site and its backend API (`search.lib.umich.edu/spectrum/...`) sit behind a Cloudflare bot check. Scripts get **HTTP 403** with a "Just a moment…" page. The `mlibrary/spectrum` repo has an MCP server, but it only runs inside U-M. Use Alma SRU instead. Use `search.lib.umich.edu/catalog/record/{mms_id}` only as a link for people to open in a browser.
+U-M's public search site and its backend API (`search.lib.umich.edu/spectrum/...`) sit behind a Cloudflare bot check. Scripts get **HTTP 403** with a "Just a moment…" page. The `mlibrary/spectrum` repo has an MCP server, but it only runs inside U-M. Use Alma SRU instead. Use `search.lib.umich.edu/catalog/record/{mms_id}` only as a link for people to open in a browser. (An agent that drives a real browser can use the website like a person does. The website search is more forgiving than SRU: it treats traditional and simplified characters as the same, and its counts differ from SRU counts.)
+
+### A zero is not a "no"
+
+One search that returns 0 does not show that U-M lacks the book. In a test run, an agent checked seven references with one search each and reported five as "0". U-M has all five. The searches failed on a subtitle, an accent (Cœdès, Śrīvijaya), a hyphen, and a reprint under a new title.
+
+- **To check whether U-M has a known book, use `find`, not `search`.** It tries several wordings (full title with author, main title, first words of the title, plain-ASCII spelling, then looser steps) and stops at the first one that gives records.
+
+  ```bash
+  python scripts/umich_api.py find --title "The Indianized States of Southeast Asia" --author "George Cœdès"
+  ```
+
+  In Python: `um.find("The Fall of Śrīvijaya in Malay History", author="O. W. Wolters")` returns `status`, `matched_by`, `records`, `tried`, and `note`.
+- `status` is one of three. **found**: the title matched; still read the record. **possible**: only the author and a few title words matched, so read the records; it may be a reprint under another title, or other books by the same author. **not_found**: none of the steps matched.
+- **Report `not_found` as "not found by these searches, unchecked", never as "U-M does not have it".** Give the person the website link to check by hand: `https://search.lib.umich.edu/catalog?query=...`
+- The keyword index (`alma.all_for_ui`) and the author index (`alma.creator`) match a **phrase**. `keyword="明實錄"` gives 36 records, `keyword="明实录"` gives 31, and the two together give 60 different records, which is what the website returns for the phrase in quotes. `author="George Cœdès"` gives 0 because the heading is "Cœdès, George"; search the surname alone, or "Cœdès, George".
+- For Chinese, Japanese, and Korean keywords, search the traditional form, the simplified form, and the romanization, and merge by `mms_id`.
 
 ### Holdings are in the AVA and AVE fields
 
@@ -55,7 +71,8 @@ You can search in either script. `alma.title="明史"` and `alma.title="Ming shi
 
 - **50 records per request** at most (`maximumRecords`). Page with `startRecord` (1-based).
 - **Sort** goes inside the CQL, not in a separate parameter: `... sortBy alma.main_pub_date/sort.descending`. The `sortKeys` parameter is ignored. Sortable: `title`, `creator`, `main_pub_date`. Records with unknown dates (`uuuu`) sort first in ascending order; add `cql="alma.main_pub_date>=1000"` to drop them. But placeholder years such as `####` still pass that filter and sort first (seen at Princeton and U-M on 2026-10-26). Add `known_dates=True` (CLI `--known-dates`) to drop records whose year is not four digits. It filters each page after the search, like `phrase`.
-- **Subject headings:** write LCSH as plain words, without ` -- `, in LC's inverted form. `alma.subjects="Confucius Cult"` works; `"Confucius -- Cult"` gives 0. `"Temples, Confucian"` works; `"Confucian temples"` gives 0.
+- **Subject headings:** copy the heading from a record with its ` -- ` and pass it to `subject`. The script splits it and searches each part: `subject="China -- History -- Ming dynasty, 1368-1644 -- Sources"` becomes four AND'd clauses and gives 538 records. In raw CQL do the same by hand. Do not send a long heading as one phrase: `alma.subjects="China History Ming dynasty, 1368-1644 Sources"` gives 2, and with ` -- ` inside the quotes it gives 0. Short headings work as one phrase (`"Confucius Cult"`, `"Ming shi lu"`). Use LC's inverted form: `"Temples, Confucian"` works; `"Confucian temples"` gives 0.
+- **0 results:** the CLI prints a hint, and JSON output has a `hint` key. Change the wording and search again before you report a zero.
 - **Subject heading output:** name and title subjects (600/610/611/630) keep their dates and title in the heading, e.g. `Song, Yingxing, 1587-approximately 1666. Dian gong kai wu`. Only the subdivisions `$v $x $y $z` are joined with ` -- `, e.g. `Science -- China -- History`.
 - **Network errors are retried.** Dropped connections, read timeouts, and HTTP 429/5xx are retried up to 4 times (waiting 5, 10, 20 s, or `Retry-After`). If a later page of `search_all()` still fails, it raises `IncompleteResults`; the records fetched so far are in its `.records`.
 - **Unknown index names** fail with a vague "Catalog search has encountered an error". Check the spelling against `references/api_reference.md`.
@@ -86,6 +103,12 @@ python scripts/umich_api.py search --cql 'alma.title=明史 and alma.main_pub_da
 
 # Call number range, JSON output
 python scripts/umich_api.py search --call-number 'DS753*' --json
+
+# Does U-M have this book? Tries several wordings (see "A zero is not a no")
+python scripts/umich_api.py find --title "Annotated Sources of Ming History" --author "Wolfgang Franke"
+
+# Follow a subject heading copied from a record
+python scripts/umich_api.py search --subject "China -- History -- Ming dynasty, 1368-1644 -- Sources"
 
 # One record by MMS ID; --raw for all MARC fields
 python scripts/umich_api.py record 990023071550106381

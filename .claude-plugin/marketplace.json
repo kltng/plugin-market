@@ -192,7 +192,7 @@
       "name": "umich-library-catalog",
       "source": "./umich-library-catalog",
       "description": "Search the University of Michigan Library catalog via Alma's public SRU interface — title/author/subject/ISBN/OCLC/call number searches, CJK vernacular (880) fields, print call numbers and availability, and online access",
-      "version": "1.1.3",
+      "version": "1.2.0",
       "author": {
         "name": "Kwok-leong Tang",
         "notes": "Created with AI assistance from Claude"
@@ -202,7 +202,7 @@
       "name": "princeton-library-catalog",
       "source": "./princeton-library-catalog",
       "description": "Search the Princeton University Library catalog via Alma's public SRU interface — title/author/subject/ISBN/OCLC/call number searches, CJK vernacular (880) fields, East Asian Library call numbers and availability, and online access",
-      "version": "1.1.3",
+      "version": "1.1.4",
       "author": {
         "name": "Kwok-leong Tang",
         "notes": "Created with AI assistance from Claude"
@@ -212,7 +212,7 @@
       "name": "yale-library-catalog",
       "source": "./yale-library-catalog",
       "description": "Search the Yale University Library catalog via Alma's public SRU interface (CJK vernacular fields, call numbers, availability, online access links) and Yale LUX across Yale's libraries, museums, and archives",
-      "version": "1.1.3",
+      "version": "1.1.4",
       "author": {
         "name": "Kwok-leong Tang",
         "notes": "Created with AI assistance from Claude"
@@ -222,7 +222,7 @@
       "name": "pitt-library-catalog",
       "source": "./pitt-library-catalog",
       "description": "Search the University of Pittsburgh Library System catalog (PittCat) via Alma's public SRU interface — title/author/subject/ISBN/OCLC/call number searches, CJK vernacular (880) fields, call numbers and availability, and online access",
-      "version": "1.1.3",
+      "version": "1.1.4",
       "author": {
         "name": "Kwok-leong Tang",
         "notes": "Created with AI assistance from Claude"
@@ -232,7 +232,7 @@
       "name": "alma-sru-catalogs",
       "source": "./alma-sru-catalogs",
       "description": "Search 21 research library catalogs at once via public Alma SRU — Michigan, Princeton, Yale, Penn, MIT, Duke, Pittsburgh, Illinois, Berkeley, UCLA, Toronto, Oxford, Cambridge, Edinburgh, Sydney, and six Taiwan universities (NTU, NCCU, NCKU, NSYSU, NCHU, CCU) — with CJK fields, holdings, subject vocabularies, and classification schemes",
-      "version": "1.1.3",
+      "version": "1.1.4",
       "author": {
         "name": "Kwok-leong Tang",
         "notes": "Created with AI assistance from Claude"

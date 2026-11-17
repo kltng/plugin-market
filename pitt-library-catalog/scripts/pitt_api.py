@@ -178,6 +178,12 @@ class PittCatalogAPI:
             if name not in FIELD_INDEXES:
                 raise ValueError(f"Unknown field: {name}. Use one of {sorted(FIELD_INDEXES)}")
             value = str(value)
+            if name == "subject" and "--" in value:
+                # "China -- History -- Ming dynasty, 1368-1644 -- Sources" as one
+                # phrase gives 0. Each subdivision is searched on its own, AND'd.
+                parts = [part.strip() for part in value.split("--") if part.strip()]
+                clauses.extend(f"{FIELD_INDEXES[name]}={cls.quote_term(part)}" for part in parts)
+                continue
             if value.endswith("*") and " " not in value and '"' not in value:
                 term = value
             else:

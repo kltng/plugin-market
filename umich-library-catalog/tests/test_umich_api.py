@@ -11,6 +11,7 @@ from scripts.umich_api import (
     RECORD_URL,
     SRUError,
     UMichCatalogAPI,
+    _fold,
     parse_marc,
     summarize,
 )
@@ -363,6 +364,59 @@ class Issue21Test(unittest.TestCase):
         with self.assertRaises(ValueError):
             UMichCatalogAPI(min_interval=0).search(title="x", raw=True, known_dates=True)
         self.assertTrue(module.has_known_year(known["records"][0]))
+
+
+class SubjectAndFindTests(unittest.TestCase):
+    def test_subject_heading_with_dashes_is_split(self):
+        cql = UMichCatalogAPI.build_cql(subject="China -- History -- Ming dynasty, 1368-1644 -- Sources")
+        self.assertEqual(
+            cql,
+            'alma.subjects="China" and alma.subjects="History" and '
+            'alma.subjects="Ming dynasty, 1368-1644" and alma.subjects="Sources"',
+        )
+
+    def test_short_subject_is_one_phrase(self):
+        self.assertEqual(UMichCatalogAPI.build_cql(subject="Ming shi lu"), 'alma.subjects="Ming shi lu"')
+
+    def test_fold_removes_accents_and_ligatures(self):
+        self.assertEqual(_fold("Cœdès"), "Coedes")
+        self.assertEqual(_fold("Śrīvijaya"), "Srivijaya")
+        self.assertEqual(_fold("明實錄"), "明實錄")
+
+    def _api_with(self, totals):
+        """An API whose search() returns the given totals in order and records the queries."""
+        api = UMichCatalogAPI(min_interval=0)
+        calls = []
+
+        def fake_search(limit=10, **fields):
+            calls.append(fields)
+            total = totals[len(calls) - 1] if len(calls) <= len(totals) else 0
+            return {"total": total, "query": str(fields), "returned": total,
+                    "records": [{"mms_id": "1"}] if total else []}
+
+        api.search = fake_search
+        return api, calls
+
+    def test_find_uses_surname_and_stops_at_first_hit(self):
+        api, calls = self._api_with([2])
+        result = api.find("The Indianized States of Southeast Asia", author="George Cœdès")
+        self.assertEqual(result["status"], "found")
+        self.assertEqual(calls, [{"title": "The Indianized States of Southeast Asia", "author": "Cœdès"}])
+
+    def test_find_falls_back_to_first_words(self):
+        api, calls = self._api_with([0, 0, 1])
+        result = api.find("Notes on the Malay Archipelago and Malacca, Compiled from Chinese Sources",
+                          author="W. P. Groeneveldt")
+        self.assertEqual(result["status"], "found")
+        self.assertEqual(result["matched_by"], "first words of title + author")
+        self.assertEqual(calls[-1], {"title": "Notes on the Malay Archipelago", "author": "Groeneveldt"})
+
+    def test_find_not_found_says_unchecked(self):
+        api, _ = self._api_with([])
+        result = api.find("A Book That Does Not Exist", author="Nobody")
+        self.assertEqual(result["status"], "not_found")
+        self.assertFalse(result["found"])
+        self.assertIn("not proof", result["note"])
 
 
 if __name__ == "__main__":
