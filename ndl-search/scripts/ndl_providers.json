@@ -1,0 +1,1429 @@
+{
+ "source": "https://ndlsearch.ndl.go.jp/help/api/provider",
+ "title": "API提供対象データプロバイダ一覧 (NDL Search API data providers)",
+ "checked": "2026-11-20 JST",
+ "legend": {
+  "○": "no application needed (利用申請は不要)",
+  "△": "application needed (利用申請が必要)",
+  "×": "not offered"
+ },
+ "note": "Terms are for the metadata only, not for the content (images, full text). A licence shown means no application is needed; follow the licence. Snapshot copied from the NDL page on the date above; the live page wins if they differ.",
+ "providers": [
+  {
+   "repository_no": "R000000004",
+   "provider": "国立国会図書館雑誌記事索引",
+   "institution": "国立国会図書館",
+   "dpid": "zassaku",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000004",
+   "provider": "国立国会図書館雑誌記事索引オンライン資料編",
+   "institution": "国立国会図書館",
+   "dpid": "zassaku-online",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000005",
+   "provider": "新書マップ",
+   "institution": "NPO法人連想出版",
+   "dpid": "shinsho",
+   "search_api": "○",
+   "harvest_api": "×",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000007",
+   "provider": "カレントアウェアネス",
+   "institution": "国立国会図書館",
+   "dpid": "awareness",
+   "search_api": "○",
+   "harvest_api": "×",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000014",
+   "provider": "青空文庫",
+   "institution": "青空文庫",
+   "dpid": "aozora",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000016",
+   "provider": "J-STAGE",
+   "institution": "科学技術振興機構",
+   "dpid": "jstage",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "○"
+   }
+  },
+  {
+   "repository_no": "R000000020",
+   "provider": "インターネット資料収集保存事業（WARP）",
+   "institution": "国立国会図書館",
+   "dpid": "warp",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000025",
+   "provider": "学術機関リポジトリデータベース（IRDB）（機関リポジトリ）",
+   "institution": "国立情報学研究所",
+   "dpid": "irdb",
+   "search_api": "○",
+   "harvest_api": "×",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000030",
+   "provider": "日本ペンクラブ 電子文藝館",
+   "institution": "日本ペンクラブ",
+   "dpid": "penclub",
+   "search_api": "○",
+   "harvest_api": "×",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000032",
+   "provider": "奈良女子大学学術情報センター提供電子画像集",
+   "institution": "奈良女子大学学術情報センター",
+   "dpid": "narajo",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000034",
+   "provider": "茨城県立図書館デジタルライブラリー",
+   "institution": "茨城県立図書館",
+   "dpid": "ibaraki",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000035",
+   "provider": "神戸大学附属図書館デジタルアーカイブ新聞記事文庫",
+   "institution": "神戸大学附属図書館",
+   "dpid": "u-kobe",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000038",
+   "provider": "奈良県地域史料目録",
+   "institution": "奈良県立図書情報館",
+   "dpid": "nara-tiiki",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000039",
+   "provider": "まほろばデジタルライブラリー",
+   "institution": "奈良県立図書情報館",
+   "dpid": "nara-book",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000046",
+   "provider": "筑波大学附属図書館 貴重書コレクション",
+   "institution": "筑波大学附属図書館",
+   "dpid": "tsukuba",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000047",
+   "provider": "沖縄戦関係資料閲覧室 所蔵資料検索（電子化済）",
+   "institution": "内閣府沖縄振興局沖縄戦関係資料閲覧室",
+   "dpid": "okinawa-1",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000048",
+   "provider": "沖縄戦関係資料閲覧室 所蔵資料検索（未電子化）",
+   "institution": "内閣府沖縄振興局沖縄戦関係資料閲覧室",
+   "dpid": "okinawa-2",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000050",
+   "provider": "古典籍総合データベース",
+   "institution": "早稲田大学図書館",
+   "dpid": "waseda",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000051",
+   "provider": "水産研究・教育機構図書資料デジタルアーカイブ",
+   "institution": "国立研究開発法人 水産研究・教育機構",
+   "dpid": "suisan",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000054",
+   "provider": "叡智の杜Web（宮城県図書館）",
+   "institution": "宮城県図書館",
+   "dpid": "miyagi",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000055",
+   "provider": "広島市立中央図書館 特別コレクション",
+   "institution": "広島市立中央図書館",
+   "dpid": "hiroshima-c",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000058",
+   "provider": "札幌市中央図書館デジタルライブラリー",
+   "institution": "札幌市中央図書館",
+   "dpid": "sapporo",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000059",
+   "provider": "北海道立図書館 北方資料デジタル・ライブラリー",
+   "institution": "北海道立図書館",
+   "dpid": "hokkaido",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000061",
+   "provider": "徳島県立図書館 デジタルライブラリ",
+   "institution": "徳島県立図書館",
+   "dpid": "tokushima",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000062",
+   "provider": "大阪府立図書館 おおさか eコレクション",
+   "institution": "大阪府立中央/中之島図書館",
+   "dpid": "osaka-n",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000185",
+   "provider": "埼玉県立図書館 デジタルライブラリー",
+   "institution": "埼玉県立図書館",
+   "dpid": "saitama",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000187",
+   "provider": "千葉県デジタルアーカイブ",
+   "institution": "千葉県立中央図書館",
+   "dpid": "chiba",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000189",
+   "provider": "山形県立図書館デジタルライブラリー",
+   "institution": "山形県立図書館",
+   "dpid": "yamagata",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000190",
+   "provider": "イーハトーブ岩手電子図書館（岩手県立図書館）",
+   "institution": "岩手県立図書館",
+   "dpid": "iwate",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000191",
+   "provider": "川崎市立図書館 Webギャラリー",
+   "institution": "川崎市立図書館",
+   "dpid": "kawasakishi",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000193",
+   "provider": "神奈川県立図書館 デジタルアーカイブ",
+   "institution": "神奈川県立図書館",
+   "dpid": "kanagawa",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000194",
+   "provider": "富山県立図書館 古絵図・貴重書ギャラリー",
+   "institution": "富山県立図書館",
+   "dpid": "toyama",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000195",
+   "provider": "岐阜県図書館 岐阜県関係資料＋地図資料",
+   "institution": "岐阜県図書館",
+   "dpid": "gifu",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000196",
+   "provider": "都市横浜の記憶（横浜市中央図書館）",
+   "institution": "横浜市中央図書館",
+   "dpid": "yokohama",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R000000198",
+   "provider": "宮田村インターネット博物館",
+   "institution": "宮田村デジタルエコミュージアム研究会",
+   "dpid": "miyada",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000199",
+   "provider": "静岡県立中央図書館 デジタルライブラリー",
+   "institution": "静岡県立中央図書館",
+   "dpid": "shizuoka",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000202",
+   "provider": "函館市中央図書館所蔵デジタルアーカイブ デジタル資料館",
+   "institution": "函館市中央図書館",
+   "dpid": "hakodate",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000204",
+   "provider": "宮崎県立図書館 貴重書デジタルアーカイブ",
+   "institution": "宮崎県立図書館",
+   "dpid": "miyazaki",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000205",
+   "provider": "滋賀県立図書館 近江デジタル歴史街道",
+   "institution": "滋賀県立図書館",
+   "dpid": "shiga",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R000000206",
+   "provider": "新潟県立図書館 新潟県立文書館 越後佐渡デジタルライブラリー",
+   "institution": "新潟県立図書館/新潟県立文書館",
+   "dpid": "niigata",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000002",
+   "provider": "国立国会図書館蔵書",
+   "institution": "国立国会図書館",
+   "dpid": "iss-ndl-opac",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000002",
+   "provider": "国立国会図書館新着書誌情報",
+   "institution": "国立国会図書館",
+   "dpid": "iss-ndl-opac-inprocess",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000002",
+   "provider": "国立国会図書館全国書誌情報",
+   "institution": "国立国会図書館",
+   "dpid": "iss-ndl-opac-national",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000002",
+   "provider": "国立国会図書館日本関係外国語図書",
+   "institution": "国立国会図書館",
+   "dpid": "ndl-boj",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000002",
+   "provider": "ISSN登録国内発行オンラインジャーナル",
+   "institution": "国立国会図書館",
+   "dpid": "issn-online",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000038",
+   "provider": "サピエ図書館資料検索",
+   "institution": "サピエ図書館",
+   "dpid": "sapie",
+   "search_api": "○",
+   "harvest_api": "×",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000039",
+   "provider": "国立国会図書館デジタルコレクション",
+   "institution": "国立国会図書館",
+   "dpid": "ndl-dl",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000039",
+   "provider": "国立国会図書館デジタルコレクション（電子書籍・電子雑誌）",
+   "institution": "国立国会図書館",
+   "dpid": "ndl-dl-online",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000039",
+   "provider": "国立国会図書館デジタルコレクション（オープンデータ）",
+   "institution": "国立国会図書館",
+   "dpid": "ndl-dl-open",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000039",
+   "provider": "国立国会図書館デジタルコレクション（DOI付与対象）",
+   "institution": "国立国会図書館",
+   "dpid": "ndl-dl-doi",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000046",
+   "provider": "日本原子力研究開発機構所蔵目録データベース",
+   "institution": "日本原子力研究開発機構",
+   "dpid": "jaea",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY-NC",
+    "license_url": "https://creativecommons.org/licenses/by-nc/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000049",
+   "provider": "障害者用資料総合目録",
+   "institution": "国立国会図書館",
+   "dpid": "tenroku",
+   "search_api": "○",
+   "harvest_api": "×",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000073",
+   "provider": "視覚障害者等用デジタル資料",
+   "institution": "国立国会図書館",
+   "dpid": "ndl-dl-daisy",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000074",
+   "provider": "農林水産関係試験研究機関総合目録",
+   "institution": "農林水産研究情報総合センター",
+   "dpid": "nosui",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000075",
+   "provider": "沖縄県立図書館『貴重資料デジタル書庫』",
+   "institution": "沖縄県立図書館",
+   "dpid": "okinawa-rare-digital",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000086",
+   "provider": "東京都立図書館デジタルアーカイブ（TOKYOアーカイブ）",
+   "institution": "東京都立図書館",
+   "dpid": "tokyo-metro-da",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000087",
+   "provider": "駒澤大学電子貴重書庫",
+   "institution": "駒澤大学図書館",
+   "dpid": "komazawa-univ",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000088",
+   "provider": "男女共同参画機構デジタルアーカイブ",
+   "institution": "男女共同参画機構",
+   "dpid": "nwec-womens-da",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000089",
+   "provider": "山梨デジタルアーカイブ（山梨県立図書館）",
+   "institution": "山梨県立図書館",
+   "dpid": "yamanashi-da",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000090",
+   "provider": "農林水産省図書館・電子化図書一覧公開システム",
+   "institution": "農林水産省図書館",
+   "dpid": "nosui-library-da",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000092",
+   "provider": "九大コレクション",
+   "institution": "九州大学附属図書館",
+   "dpid": "kyudai",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000094",
+   "provider": "デジタルアーカイブシステムADEAC",
+   "institution": "TRC-ADEAC株式会社",
+   "dpid": "adeac",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000098",
+   "provider": "メディア芸術データベース（マンガ）",
+   "institution": "国立美術館",
+   "dpid": "ma-db",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000099",
+   "provider": "最高裁判所図書館 蔵書検索",
+   "institution": "最高裁判所図書館",
+   "dpid": "s-court",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000100",
+   "provider": "慶應義塾大学メディアセンター デジタルコレクション",
+   "institution": "慶應義塾大学メディアセンター",
+   "dpid": "keio",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000101",
+   "provider": "青森県立図書館デジタルアーカイブ",
+   "institution": "青森県立図書館",
+   "dpid": "aomori",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000102",
+   "provider": "東京大学学術資産等アーカイブズポータル",
+   "institution": "東京大学",
+   "dpid": "u-tokyo",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY-SA",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000103",
+   "provider": "デジタルアーカイブ福井",
+   "institution": "福井県立図書館",
+   "dpid": "fukui",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000104",
+   "provider": "群馬県立図書館デジタルライブラリー",
+   "institution": "群馬県立図書館",
+   "dpid": "gunma",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000105",
+   "provider": "京都大学蔵書検索KULINE 貴重資料",
+   "institution": "京都大学図書館機構",
+   "dpid": "u-kyoto",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000106",
+   "provider": "教育図書館貴重資料デジタルコレクション",
+   "institution": "国立教育政策研究所教育図書館",
+   "dpid": "nier-rare",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY (政府標準利用規約（第2.0版）準拠)",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000107",
+   "provider": "大阪市立図書館デジタルアーカイブ",
+   "institution": "大阪市立図書館",
+   "dpid": "osaka-c",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000108",
+   "provider": "教育図書館往来物デジタルアーカイブ",
+   "institution": "国立教育政策研究所教育図書館",
+   "dpid": "nier-orai",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY (政府標準利用規約（第2.0版）準拠)",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000109",
+   "provider": "教育図書館近代教科書デジタルアーカイブ",
+   "institution": "国立教育政策研究所教育図書館",
+   "dpid": "nier-mode",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY (政府標準利用規約（第2.0版）準拠)",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000110",
+   "provider": "教育図書館戦後教育資料デジタルアーカイブ",
+   "institution": "国立教育政策研究所教育図書館",
+   "dpid": "nier-postw",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY (政府標準利用規約（第2.0版）準拠)",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000111",
+   "provider": "食の文化ライブラリー蔵書目録検索",
+   "institution": "公益財団法人 味の素食の文化センター",
+   "dpid": "ajinomoto",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000112",
+   "provider": "琉球･沖縄関係貴重資料デジタルアーカイブ",
+   "institution": "琉球大学附属図書館",
+   "dpid": "u-ryukyu",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000113",
+   "provider": "佐賀県立図書館データベース",
+   "institution": "佐賀県立図書館",
+   "dpid": "saga",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000114",
+   "provider": "関西大学デジタルアーカイブ",
+   "institution": "関西大学アジア・オープン・リサーチセンター",
+   "dpid": "u-kansai",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000115",
+   "provider": "九州産業大学図書館デジタルアーカイブ",
+   "institution": "九州産業大学図書館",
+   "dpid": "kyusan",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000116",
+   "provider": "島根大学附属図書館デジタルアーカイブ",
+   "institution": "島根大学附属図書館",
+   "dpid": "shimane-u",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000118",
+   "provider": "大東文化大学デジタルアーカイブス",
+   "institution": "大東文化大学",
+   "dpid": "daito",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000119",
+   "provider": "広島修道大学デジタルアーカイブ",
+   "institution": "広島修道大学図書館",
+   "dpid": "shudo",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000120",
+   "provider": "とっとりデジタルコレクション",
+   "institution": "鳥取県立図書館",
+   "dpid": "tottori-dc",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000121",
+   "provider": "食の文化ライブラリーデジタルアーカイブス",
+   "institution": "公益財団法人 味の素食の文化センター",
+   "dpid": "ajinomoto-d",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000122",
+   "provider": "鎌倉市図書館近代史資料室",
+   "institution": "鎌倉市中央図書館",
+   "dpid": "kamakura",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000123",
+   "provider": "同志社大学デジタルコレクション",
+   "institution": "同志社大学",
+   "dpid": "doshisha",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000124",
+   "provider": "京の記憶アーカイブ",
+   "institution": "京都府立京都学・歴彩館",
+   "dpid": "kyoto",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000125",
+   "provider": "徳島大学附属図書館貴重資料高精細デジタルアーカイブ",
+   "institution": "徳島大学",
+   "dpid": "u-tokushima",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000126",
+   "provider": "三康図書館蔵書検索",
+   "institution": "三康文化研究所附属三康図書館",
+   "dpid": "sanko",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000128",
+   "provider": "大阪府立中央図書館国際児童文学館 蔵書目録",
+   "institution": "大阪府立中央図書館国際児童文学館",
+   "dpid": "osaka-jibunkan",
+   "search_api": "○",
+   "harvest_api": "×",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000129",
+   "provider": "白百合女子大学 児童文化研究センター三文庫",
+   "institution": "白百合女子大学",
+   "dpid": "shirayuri",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY-NC-ND",
+    "license_url": "https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000132",
+   "provider": "梅花女子大学図書館蔵書目録（児童書）",
+   "institution": "梅花女子大学図書館",
+   "dpid": "baika",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000133",
+   "provider": "石川県立図書館総合検索（SHOSHO）",
+   "institution": "石川県立図書館",
+   "dpid": "ishikawa-da",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000134",
+   "provider": "県立神奈川近代文学館蔵書検索",
+   "institution": "神奈川県立神奈川近代文学館",
+   "dpid": "kanabun",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000135",
+   "provider": "龍谷大学図書館 貴重資料画像データベース 「龍谷蔵」",
+   "institution": "龍谷大学図書館",
+   "dpid": "ryukoku",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000136",
+   "provider": "CiNii Research",
+   "institution": "国立情報学研究所",
+   "dpid": "ciniir",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000137",
+   "provider": "出版情報登録センター（JPRO）",
+   "institution": "出版情報登録センター",
+   "dpid": "jpro",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000137",
+   "provider": "出版情報登録センター（JPRO）(6)（紙書籍）",
+   "institution": "出版情報登録センター",
+   "dpid": "jpro-book",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000137",
+   "provider": "出版情報登録センター（JPRO）（電子書籍）",
+   "institution": "出版情報登録センター",
+   "dpid": "jpro-online",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000137",
+   "provider": "出版情報登録センター（JPRO）（オーディオブック）",
+   "institution": "出版情報登録センター",
+   "dpid": "jpro-audiobook",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000137",
+   "provider": "出版情報登録センター（JPRO）（電子書籍）（リポジトリ収録資料）",
+   "institution": "出版情報登録センター",
+   "dpid": "jpro-online-repository",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000137",
+   "provider": "出版情報登録センター（JPRO）（電子書籍）（TTSあり）",
+   "institution": "出版情報登録センター",
+   "dpid": "jpro-online-tts",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000138",
+   "provider": "なごやコレクション",
+   "institution": "名古屋市鶴舞中央図書館",
+   "dpid": "nagoya",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000139",
+   "provider": "千葉大学学術リソースコレクション c-arc",
+   "institution": "千葉大学アカデミック・リンク・センター／附属図書館",
+   "dpid": "chiba-u",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000140",
+   "provider": "オーテピア高知図書館 収蔵品検索データベース",
+   "institution": "オーテピア高知図書館",
+   "dpid": "kochi",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000141",
+   "provider": "国立情報学研究所読書バリアフリー資料メタデータ共有システム",
+   "institution": "国立情報学研究所",
+   "dpid": "irdb-pub",
+   "search_api": "○",
+   "harvest_api": "×",
+   "metadata_terms": {
+    "noncommercial": "○",
+    "commercial": "△"
+   }
+  },
+  {
+   "repository_no": "R100000142",
+   "provider": "広島県立図書館 貴重資料コレクション",
+   "institution": "広島県立図書館",
+   "dpid": "hiroshima",
+   "search_api": "○",
+   "harvest_api": "×",
+   "metadata_terms": {
+    "license": "CC BY-NC-ND",
+    "license_url": "https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000143",
+   "provider": "茨城大学デジタルコレクション",
+   "institution": "茨城大学図書館",
+   "dpid": "ibaraki-u",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000144",
+   "provider": "神戸大学附属図書館デジタルアーカイブ貴重書・特殊コレクション",
+   "institution": "神戸大学附属図書館",
+   "dpid": "u-kobe-s",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000145",
+   "provider": "水俣学アーカイブ",
+   "institution": "熊本学園大学水俣学研究センター",
+   "dpid": "minamata",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY-NC-SA",
+    "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000146",
+   "provider": "ディープライブラリー",
+   "institution": "機械振興協会経済研究所",
+   "dpid": "dlib",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000147",
+   "provider": "大倉精神文化研究所附属図書館蔵書検索",
+   "institution": "大倉精神文化研究所",
+   "dpid": "okura",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000148",
+   "provider": "新発田市立歴史図書館デジタルアーカイブ",
+   "institution": "新発田市立歴史図書館",
+   "dpid": "shibata",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000149",
+   "provider": "愛知県図書館デジタルアーカイブ",
+   "institution": "愛知県図書館",
+   "dpid": "aichi",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000150",
+   "provider": "明治大学デジタルアーカイブ",
+   "institution": "明治大学図書館、明治大学博物館、明治大学史資料センター",
+   "dpid": "meiji-u",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": "R100000151",
+   "provider": "東海国立大学機構学術デジタルアーカイブ",
+   "institution": "東海国立大学機構（名古屋大学，岐阜大学）",
+   "dpid": "tokai-h",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
+   }
+  },
+  {
+   "repository_no": null,
+   "provider": "国立国会図書館オンライン資料（記事）",
+   "institution": "国立国会図書館",
+   "dpid": "ndl-article-online",
+   "search_api": "○",
+   "harvest_api": "○",
+   "metadata_terms": {
+    "license": "CC BY",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+   }
+  }
+ ]
+}
