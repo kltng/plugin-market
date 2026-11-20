@@ -337,6 +337,26 @@
         "name": "Kwok-leong Tang",
         "notes": "Created with AI assistance from Claude"
       }
+    },
+    {
+      "name": "ndl-search",
+      "source": "./ndl-search",
+      "description": "Search NDL Search (国立国会図書館サーチ), the National Diet Library of Japan's union search of its own catalogue and partner databases, through its free OpenSearch and SRU APIs — books by title, author, ISBN, JPNO, NDC and date; full records with holding libraries, data provider and reuse terms; NDL Digital Collections links and IIIF manifests",
+      "version": "1.0.0",
+      "author": {
+        "name": "Kwok-leong Tang",
+        "notes": "Created with AI assistance from Claude and Codex"
+      }
+    },
+    {
+      "name": "cinii-research",
+      "source": "./cinii-research",
+      "description": "Search Japan's CiNii Research (articles, books, dissertations, research data, KAKEN projects, researchers) and CiNii Books from NII, and find which libraries hold a book or a journal year (NCID holdings) — typed identifiers (CRID, NCID, NAID, DOI, ISSN), citation chaining from an article to its journal's holders",
+      "version": "1.0.0",
+      "author": {
+        "name": "Kwok-leong Tang",
+        "notes": "Created with AI assistance from Claude and Codex"
+      }
     }
   ]
 }

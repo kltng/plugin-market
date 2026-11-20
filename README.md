@@ -36,6 +36,7 @@ A Claude Code skill marketplace for academic research, focused on East Asian his
 | [hathitrust-catalog](hathitrust-catalog/) | Look up HathiTrust's 17M+ digitized volumes by ISBN, OCLC, LCCN, or ISSN |
 | [loc-catalog](loc-catalog/) | Search Library of Congress digital collections — books, photos, maps, manuscripts, newspapers |
 | [nlb-singapore](nlb-singapore/) | Search National Library Board Singapore catalog — availability, new arrivals, checkout trends |
+| [ndl-search](ndl-search/) | Search NDL Search (国立国会図書館サーチ) — Japanese books across the National Diet Library and partner libraries; holding libraries, reuse terms, NDL Digital Collections and IIIF |
 | [umich-library-catalog](umich-library-catalog/) | Search University of Michigan Library via Alma SRU — CJK script fields, call numbers, availability |
 | [princeton-library-catalog](princeton-library-catalog/) | Search Princeton University Library via Alma SRU — East Asian Library holdings, CJK script fields |
 | [yale-library-catalog](yale-library-catalog/) | Search Yale University Library via Alma SRU, plus Yale LUX across libraries, museums, and archives |
@@ -51,6 +52,7 @@ A Claude Code skill marketplace for academic research, focused on East Asian his
 |-------|-------------|
 | [arxiv-search](arxiv-search/) | Search arXiv preprints — field-specific queries, boolean logic, date filtering, bulk retrieval |
 | [crossref-search](crossref-search/) | Search Crossref DOI metadata — articles, books, JSTOR chapters; DOI lookup, reference matching, citation formatting |
+| [cinii-research](cinii-research/) | Search CiNii Research and CiNii Books (NII) — Japanese articles, books, dissertations, KAKEN projects; which libraries hold a book or journal |
 | [openaire-search](openaire-search/) | Search the OpenAIRE Graph — theses, repository copies, datasets, open-access versions of a DOI |
 | [europeana-collections](europeana-collections/) | Search Europeana's 50M+ cultural heritage items from 4,000+ European institutions |
 | [wikidata-search](wikidata-search/) | Search Wikidata via keyword, semantic/hybrid search, SPARQL, and direct entity retrieval |
