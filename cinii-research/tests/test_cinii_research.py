@@ -1041,5 +1041,30 @@ class TestReviewR3(Base):
         self.assertNotIn("title", self.qs())
 
 
+class TestSkillImport(unittest.TestCase):
+    """The SKILL.md Python example must work in the same interpreter as ndl-search."""
+
+    def test_example_imports_with_ndl_search(self):
+        import re
+        import subprocess
+        repo = ROOT.parent
+        if not (repo / "ndl-search" / "scripts" / "ndl_search.py").exists():
+            self.skipTest("ndl-search is not next to cinii-research")
+        block = re.search(r"```python\n(.*?)```", (ROOT / "SKILL.md").read_text("utf-8"), re.S).group(1)
+        imports = [l for l in block.splitlines() if l.startswith(("import ", "sys.path", "from "))]
+        self.assertIn('sys.path.insert(0, "cinii-research/scripts")', "\n".join(imports))
+        self.assertIn("from cinii_research import CiNiiClient, identifier, follow_links", imports)
+        ndl = ['sys.path.insert(0, "ndl-search/scripts")', "import ndl_search"]
+        check = ["assert cinii_research_ok", "print('both imported')"]
+        for order in (imports + ndl, ["import sys"] + ndl + imports):
+            code = "\n".join(order + ["import cinii_research as cr, ndl_search",
+                                       "cinii_research_ok = callable(CiNiiClient) and hasattr(ndl_search, '__file__')"]
+                             + check)
+            done = subprocess.run([sys.executable, "-I", "-B", "-c", code], cwd=str(repo),
+                                  capture_output=True, text=True, timeout=60)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("both imported", done.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

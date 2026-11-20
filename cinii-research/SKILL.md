@@ -112,7 +112,14 @@ curl -sS -i -G --max-time 30 -A 'humanities-skills/cinii-research/1.0.0 (+https:
   'https://cir.nii.ac.jp/opensearch/articles' \
   --data-urlencode 'title=経済倫理と儒学' --data-urlencode 'count=1' --data-urlencode 'format=json'
 ```
-With your appid, add one more line: `--data-urlencode 'appid=YOUR_APPID'` (same for every call below; they all use `-G`, so the appid goes into the URL, not into a POST body).
+With your appid (set `CINII_APPID` first, see above), put one more `--data-urlencode` line before the URL. Keep the `\` at the end of each line:
+```bash
+curl -sS -i -G --max-time 30 -A 'humanities-skills/cinii-research/1.0.0 (+https://github.com/kltng/humanities-skills)' \
+  --data-urlencode "appid=$CINII_APPID" \
+  --data-urlencode 'title=経済倫理と儒学' --data-urlencode 'count=1' --data-urlencode 'format=json' \
+  'https://cir.nii.ac.jp/opensearch/articles'
+```
+The appid is optional (the service answered without it when we checked). The same extra line works for every call below; they all use `-G`, so the appid goes into the URL, not into a POST body. Do not paste curl output that shows your appid into notes or issue reports.
 
 Read: `HTTP/2 200`; `"opensearch:totalResults":1`; in `items[0]`: `"@id":"https://cir.nii.ac.jp/crid/1520572357593323264"`, `"title":"経済倫理と儒学"`, `"dc:creator":["谷口 典子"]`, `"prism:issn":"13457977"`, `"prism:number":"6"`, `"prism:publicationDate":"2005-02"`, and `dc:identifier` with `cir:NAID` 40007363600.
 
@@ -166,14 +173,17 @@ https://cir.nii.ac.jp/opensearch/holder?ncid=AA1258552X&year=2005&format=json
 | `403` HTML page | refused; check your appid |
 | `404`, empty | wrong path (e.g. `researchers` without `/v2/`) |
 
+CiNii Books is different in one way: a genuine zero-hit Books answer may have **no** `items` key at all and gives the total as the string `"0"` (`@graph[0]."opensearch:totalResults": "0"`); that is still "zero results", not an error.
+
 If your fetch tool cannot set a User-Agent: step 1 sent with curl's default User-Agent (`curl/8.7.1`) also answered 200 with the same hit (2026-11-20). We tested only that one request; say in your notes that you could not send the skill's User-Agent.
 
 ## Python library
 
 ```python
 import sys
-sys.path.insert(0, "cinii-research")            # from the repository root
-from scripts.cinii_research import CiNiiClient, identifier, follow_links
+sys.path.insert(0, "cinii-research/scripts")    # from the repository root
+from cinii_research import CiNiiClient, identifier, follow_links
+# Works in the same notebook as ndl-search: sys.path.insert(0, "ndl-search/scripts"); import ndl_search
 
 api = CiNiiClient()                               # reads CINII_APPID if set
 
