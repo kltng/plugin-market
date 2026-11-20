@@ -1,0 +1,14 @@
+HTTP/2 200 
+content-type: application/json; charset=utf-8
+content-length: 133577
+date: Fri, 20 Nov 2026 03:46:00 GMT
+x-amzn-trace-id: Root=1-6affc278-404309cf754c9dbf0c19e115;Parent=030e64f805da0d7b;Sampled=0;Lineage=1:1711bf7c:0
+x-amzn-requestid: e380d2a0-0d87-4ebb-8227-33a9317220ad
+x-amz-apigw-id: HHtS7ERmNjMEtzg=
+cache-control: max-age=86400
+x-cache: Hit from cloudfront
+via: 1.1 45b52ce1e515dcd4538a28c02602653a.cloudfront.net (CloudFront)
+x-amz-cf-pop: BOS50-P8
+x-amz-cf-id: 8w3kdcGEiZF0HHH5_5Azpa3F3liAU6BwCCwmwLr7hA9sT__RwXG1vg==
+age: 2203
+vary: Origin

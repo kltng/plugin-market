@@ -1,136 +1,72 @@
 """Offline tests for ndl_search.py. No network: urllib.request.urlopen is replaced.
 
-The XML fixtures are trimmed copies of real NDL answers recorded on 2026-11-20 JST.
+Fixtures:
+- REAL: files in ../references/samples/ and ./fixtures/ are real NDL answers recorded on
+  2026-11-20 JST (file names give the request). fixtures/*_dcndl_string.xml was recorded
+  by the spec reviewer; fixtures/*_dcndl_v3_string.xml by the code reviewer.
+- SYNTHETIC: strings defined in this file. They copy the shape of real answers but are
+  made up for a test; each one says so.
 """
 
 import contextlib
 import email.message
 import email.utils
+import http.client
 import io
 import json
+import re
 import sys
+import threading
+import time
 import unittest
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+HERE = Path(__file__).resolve().parent
+SKILL = HERE.parent
+sys.path.insert(0, str(SKILL))
 
 from scripts import ndl_search  # noqa: E402
 from scripts.ndl_search import NDLSearch  # noqa: E402
 
-# ── fixtures (trimmed real answers, 2026-11-20 JST) ──────────────
+SAMPLES = SKILL / "references" / "samples"
 
-OPENSEARCH = """<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:openSearch="http://a9.com/-/spec/opensearchrss/1.0/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" version="2.0">
-  <channel>
-    <title>ndl-dl 儒学年表 - 国立国会図書館サーチ OpenSearch</title>
-    <openSearch:totalResults>3</openSearch:totalResults>
-    <openSearch:startIndex>1</openSearch:startIndex>
-    <openSearch:itemsPerPage>2</openSearch:itemsPerPage>
-    <item>
-      <title>宋元明清儒学年表</title>
-      <link>https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864</link>
-      <category>図書</category>
-      <guid isPermaLink="true">https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864</guid>
-      <dc:title>宋元明清儒学年表</dc:title>
-      <dcndl:titleTranscription>ソウ ゲン ミン シン ジュガク ネンピョウ</dcndl:titleTranscription>
-      <dc:creator>今関, 寿麿, 1884-1970</dc:creator>
-      <dcndl:creatorTranscription>イマゼキ, トシマロ, 1884-1970</dcndl:creatorTranscription>
-      <dc:publisher>今関寿麿</dc:publisher>
-      <dc:date xsi:type="dcterms:W3CDTF">1919</dc:date>
-      <dcterms:issued>大正8</dcterms:issued>
-      <dc:identifier xsi:type="dcndl:NDLBibID">000000572864</dc:identifier>
-      <dc:identifier xsi:type="dcndl:JPNO">43025433</dc:identifier>
-      <dc:subject xsi:type="dcndl:NDC">125</dc:subject>
-      <rdfs:seeAlso rdf:resource="https://www.library.pref.iwate.jp/opac/advanced-search"/>
-      <rdfs:seeAlso rdf:resource="https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864"/>
-      <rdfs:seeAlso rdf:resource="https://dl.ndl.go.jp/pid/957484"/>
-    </item>
-    <item>
-      <title>近世儒学年表</title>
-      <link>https://ndlsearch.ndl.go.jp/books/R100000136-I1970023484892095916</link>
-      <guid isPermaLink="true">https://ndlsearch.ndl.go.jp/books/R100000136-I1970023484892095916</guid>
-      <dc:title>近世儒学年表</dc:title>
-      <dc:creator>大江, 文城</dc:creator>
-      <dcterms:issued>[製作年不明]</dcterms:issued>
-      <dc:identifier xsi:type="dcndl:NIIBibID">BA76667123</dc:identifier>
-      <rdfs:seeAlso rdf:resource="https://cir.nii.ac.jp/crid/1970023484892095916"/>
-    </item>
-  </channel>
-</rss>"""
 
-OPENSEARCH_ZERO = """<rss xmlns:openSearch="http://a9.com/-/spec/opensearchrss/1.0/" version="2.0"><channel>
-<title>儒学年表ZZQXW - 国立国会図書館サーチ OpenSearch</title>
-<openSearch:totalResults>0</openSearch:totalResults><openSearch:startIndex>1</openSearch:startIndex>
-<openSearch:itemsPerPage>1</openSearch:itemsPerPage></channel></rss>"""
+def real(name: str) -> str:
+    p = SAMPLES / name
+    if not p.exists():
+        p = HERE / "fixtures" / name
+    return p.read_text(encoding="utf-8")
 
-ERROR_429 = """<?xml version="1.0" encoding="UTF-8"?>
-<error>
-  <code>429</code>
-  <message>Too Many Requests/同時アクセス数の上限に達したため、リクエストの制限を行っています。</message>
-</error>"""
+
+# REAL answers (2026-11-20 JST)
+OS_REAL = real("2026-11-20_opensearch_title-jugaku-nenpyo_publisher-shibunkai.xml")
+OS_ZERO_REAL = real("2026-11-20_opensearch_zero-results.xml")
+SRU_V3_REAL = real("2026-11-20_sru_itemno-R100000002-I000000583552_dcndl_v3.xml")
+SRU_V3_STRING_REAL = real("2026-11-20_sru_itemno-R100000002-I000000583552_dcndl_v3_string.xml")
+SRU_V2_STRING_REAL = real("2026-11-20_sru_title-jugaku-nenpyo_dcndl_string.xml")
+SRU_ZERO_REAL = real("2026-11-20_sru_zero-results.xml")
+ERROR_429_REAL = real("2026-11-20_http429_rate-limited.xml")
+MANIFEST_REAL = real("2026-11-20_iiif_manifest_969133.json")
+
+# SYNTHETIC: an OpenSearch item with an item number that has an "_" part. The ID
+# R100000092-I2324_418254 was seen live (code review, 2026-11-20); the rest is made up.
+OS_SUFFIX_SYNTH = """<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:openSearch="http://a9.com/-/spec/opensearchrss/1.0/" version="2.0"><channel>
+<openSearch:totalResults>8856</openSearch:totalResults><openSearch:startIndex>1</openSearch:startIndex>
+<item><title>愛謂編　上</title><link>https://ndlsearch.ndl.go.jp/books/R100000092-I2324_418254</link>
+<guid isPermaLink="true">https://ndlsearch.ndl.go.jp/books/R100000092-I2324_418254</guid><dc:title>愛謂編　上</dc:title></item>
+</channel></rss>"""
 
 RDF_OPEN = ('<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" '
             'xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:dc="http://purl.org/dc/elements/1.1/" '
             'xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/" '
             'xmlns:foaf="http://xmlns.com/foaf/0.1/">')
 
-RECORD_V3 = RDF_OPEN + """
-<dcndl:BibAdminResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864">
-  <dcndl:bibRecordCategory>R100000002</dcndl:bibRecordCategory>
-  <dcndl:rights rdf:resource="https://creativecommons.org/licenses/by/4.0/" rdfs:label="CC BY（表示）"/>
-  <dcterms:provenance><rdf:Description rdf:about="https://ndlsearch.ndl.go.jp">
-    <foaf:name xml:lang="ja">国立国会図書館蔵書</foaf:name>
-    <foaf:name xml:lang="en">National Diet Library Catalog</foaf:name>
-  </rdf:Description></dcterms:provenance>
-</dcndl:BibAdminResource>
-<dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864#material">
-  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/JPNO">43025433</dcterms:identifier>
-  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NDLBibID">000000572864</dcterms:identifier>
-  <dcterms:title>宋元明清儒学年表</dcterms:title>
-  <dc:title><rdf:Description><rdf:value>宋元明清儒学年表</rdf:value>
-    <dcndl:transcription>ソウ ゲン ミン シン ジュガク ネンピョウ</dcndl:transcription></rdf:Description></dc:title>
-  <dcterms:creator><foaf:Agent><foaf:name>今関, 寿麿, 1884-1970</foaf:name>
-    <dcndl:transcription>イマゼキ, トシマロ, 1884-1970</dcndl:transcription>
-    <rdfs:seeAlso rdf:resource="http://id.ndl.go.jp/auth/entity/00100859"/></foaf:Agent></dcterms:creator>
-  <dcterms:publisher><foaf:Agent><foaf:name>今関寿麿</foaf:name></foaf:Agent></dcterms:publisher>
-  <dcterms:date>大正8</dcterms:date>
-  <dcterms:issued rdf:datatype="http://purl.org/dc/terms/W3CDTF">1919</dcterms:issued>
-  <dc:subject rdf:datatype="http://ndl.go.jp/dcndl/terms/NDC">125</dc:subject>
-</dcndl:BibResource>
-<dcndl:Item rdf:about="https://ndlsearch.ndl.go.jp/books/R100000001-I0311159156#item">
-  <dcndl:holdingAgent><foaf:Agent><foaf:name xml:lang="ja">岩手県立図書館</foaf:name>
-    <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NDLLibCode">0311</dcterms:identifier>
-  </foaf:Agent></dcndl:holdingAgent>
-  <rdfs:seeAlso rdf:resource="https://www.library.pref.iwate.jp/opac/advanced-search"/>
-  <dcndl:callNumber>１２５／イ２／１</dcndl:callNumber>
-  <dcndl:availability>帯出禁止</dcndl:availability>
-  <dcterms:description>配置場所 : 自動化書庫</dcterms:description>
-</dcndl:Item>
-<dcndl:Item rdf:about="https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864#item">
-  <dcndl:holdingAgent><foaf:Agent><foaf:name xml:lang="ja">国立国会図書館</foaf:name>
-    <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NDLLibCode">0000</dcterms:identifier>
-  </foaf:Agent></dcndl:holdingAgent>
-  <rdfs:seeAlso rdf:resource="https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864"/>
-  <rdfs:seeAlso rdf:resource="http://id.ndl.go.jp/bib/000000572864"/>
-  <dcndl:callNumber>370-107</dcndl:callNumber>
-</dcndl:Item>
-<dcndl:Item rdf:about="https://ndlsearch.ndl.go.jp/books/R100000039-I957484#item">
-  <rdfs:seeAlso rdf:resource="https://dl.ndl.go.jp/pid/957484"/>
-  <rdfs:seeAlso rdf:resource="https://doi.org/10.11501/957484"/>
-  <dcndl:collection><rdf:Description rdf:about="https://dl.ndl.go.jp/collections/A00001">
-    <rdf:value>国立国会図書館デジタルコレクション &gt; デジタル化資料 &gt; 図書</rdf:value></rdf:Description></dcndl:collection>
-  <dcterms:accessRights>インターネット公開</dcterms:accessRights>
-  <dcndl:rights rdf:resource="https://creativecommons.org/publicdomain/mark/1.0/" rdfs:label="PDM"/>
-</dcndl:Item>
-<dcndl:Item rdf:about="https://ndlsearch.ndl.go.jp/books/R100000147-I900040335#item">
-  <rdfs:seeAlso rdf:resource="https://okuraken-lib.opac.jp/opac/Ndl/hlist?rgtn=900040335"/>
-</dcndl:Item>
-</rdf:RDF>"""
-
-# dcndl (v2): two BibResource blocks with the same about, no provenance / rights.
-RECORD_V2 = RDF_OPEN + """
+# SYNTHETIC dcndl (v2) record: two BibResource blocks with the same about. Each block
+# carries a different identifier, so both halves must be read.
+RECORD_V2_SYNTH = RDF_OPEN + """
 <dcndl:BibAdminResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864">
   <dcndl:bibRecordCategory>R100000002</dcndl:bibRecordCategory>
 </dcndl:BibAdminResource>
@@ -139,10 +75,10 @@ RECORD_V2 = RDF_OPEN + """
   <dcterms:title>宋元明清儒学年表</dcterms:title>
   <dcterms:creator><foaf:Agent rdf:about="http://id.ndl.go.jp/auth/entity/00100859">
     <foaf:name>今関, 寿麿, 1884-1970</foaf:name></foaf:Agent></dcterms:creator>
-  <dcterms:issued rdf:datatype="http://purl.org/dc/terms/W3CDTF">1919</dcterms:issued>
 </dcndl:BibResource>
 <dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864#material">
-  <dcndl:record rdf:resource="https://ndlsearch.ndl.go.jp/books/R100000001-I0311159156#item"/>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NDLBibID">000000572864</dcterms:identifier>
+  <dcterms:issued rdf:datatype="http://purl.org/dc/terms/W3CDTF">1919</dcterms:issued>
 </dcndl:BibResource>
 <dcndl:Item rdf:about="https://ndlsearch.ndl.go.jp/books/R100000001-I0311159156#item">
   <dcndl:holdingAgent><foaf:Agent><foaf:name>岩手県立図書館</foaf:name></foaf:Agent></dcndl:holdingAgent>
@@ -150,8 +86,26 @@ RECORD_V2 = RDF_OPEN + """
 </dcndl:Item>
 </rdf:RDF>"""
 
+# SYNTHETIC v3 record: one item carries BOTH a holding agent and a PID link; another
+# record has no bibRecordCategory and only an English provenance name.
+RECORD_MIXED_SYNTH = RDF_OPEN + """
+<dcndl:BibAdminResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000039-I000001">
+  <dcterms:provenance><rdf:Description><foaf:name xml:lang="en">Some Collection</foaf:name></rdf:Description></dcterms:provenance>
+</dcndl:BibAdminResource>
+<dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000039-I000001#material">
+  <dcterms:title>試験</dcterms:title>
+</dcndl:BibResource>
+<dcndl:Item rdf:about="https://ndlsearch.ndl.go.jp/books/R100000002-I000001#item">
+  <dcndl:holdingAgent><foaf:Agent><foaf:name xml:lang="ja">国立国会図書館</foaf:name>
+    <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NDLLibCode">0000</dcterms:identifier></foaf:Agent></dcndl:holdingAgent>
+  <rdfs:seeAlso rdf:resource="https://dl.ndl.go.jp/pid/1234567"/>
+  <dcndl:callNumber>A-1</dcndl:callNumber>
+</dcndl:Item>
+</rdf:RDF>"""
+
 
 def sru_answer(records, total, next_pos="2", facets=True, packing="xml"):
+    """SYNTHETIC SRU envelope around the given rdf:RDF strings."""
     recs = ""
     for n, r in enumerate(records, 1):
         data = r if packing == "xml" else r.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -160,42 +114,34 @@ def sru_answer(records, total, next_pos="2", facets=True, packing="xml"):
                  f"<recordPosition>{n}</recordPosition></record>")
     nxt = f"<nextRecordPosition>{next_pos}</nextRecordPosition>" if next_pos is not None else ""
     fac = ("<extraResponseData><facets><lst name=\"REPOSITORY_NO\"><int name=\"R100000002\">3</int></lst>"
-           "<lst name=\"LIBRARY\"><int name=\"国立国会図書館\">3</int><int name=\"岩手県立図書館\">1</int></lst>"
            "</facets></extraResponseData>") if facets else ""
     return (f'<searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/"><version>1.2</version>'
             f"<numberOfRecords>{total}</numberOfRecords>{nxt}{fac}<records>{recs}</records>"
             f"</searchRetrieveResponse>")
 
 
-SRU_NO_RECORD = """<searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/">
-  <diagnostics>
-    <diagnostic xmlns="http://www.loc.gov/zing/srw/diagnostic/">
-      <uri>info:srw/diagnostic/1/1</uri>
-      <details>An error occurred</details>
-      <message>Record does not exist</message>
-    </diagnostic>
-  </diagnostics>
-</searchRetrieveResponse>"""
-
-SRU_BAD_QUERY = SRU_NO_RECORD.replace("Record does not exist", "illegal query syntax")
-
-MANIFEST = json.dumps({
-    "@context": "http://iiif.io/api/presentation/2/context.json", "@type": "sc:Manifest",
-    "@id": "https://dl.ndl.go.jp/api/iiif/969133/manifest.json", "label": "日本儒学年表",
-    "attribution": "国立国会図書館 National Diet Library, JAPAN",
-    "license": "https://dl.ndl.go.jp/ja/help_iiif",
-    "metadata": [{"label": "Persistent ID", "value": "info:ndljp/pid/969133"}],
-    "sequences": [{"canvases": [{"@id": "c1"}, {"@id": "c2"}, {"@id": "c3"}]}]}, ensure_ascii=False)
-MANIFEST_404 = '{"itemId":"info:ndljp/pid/957484","checkResult":"NG"}'
+def rdf_with_token(token):
+    """SYNTHETIC minimal v3 record with a given item number."""
+    return RDF_OPEN + (f'<dcndl:BibAdminResource rdf:about="https://ndlsearch.ndl.go.jp/books/{token}">'
+                       f'<dcndl:bibRecordCategory>{token.split("-")[0]}</dcndl:bibRecordCategory>'
+                       f'</dcndl:BibAdminResource><dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/'
+                       f'{token}#material"><dcterms:title>{token}</dcterms:title></dcndl:BibResource></rdf:RDF>')
 
 
 # ── fake transport ──────────────────────────────────────────────
 
 class FakeResponse(io.BytesIO):
-    def __init__(self, body: bytes, status: int, headers: email.message.Message):
+    def __init__(self, body, status, headers, incomplete=False):
         super().__init__(body)
         self.status = status
         self.headers = headers
+        self._incomplete = incomplete
+
+    def read(self, *a):
+        data = super().read(*a)
+        if self._incomplete:
+            raise http.client.IncompleteRead(data, 12)
+        return data
 
     def getcode(self):
         return self.status
@@ -207,6 +153,11 @@ class FakeResponse(io.BytesIO):
         return False
 
 
+class TruncatedHTTPError(HTTPError):
+    def read(self, *a):
+        raise http.client.IncompleteRead(b"partial 503 b", 12)
+
+
 def _headers(d):
     m = email.message.Message()
     for k, v in (d or {}).items():
@@ -216,7 +167,7 @@ def _headers(d):
 
 class Clock:
     def __init__(self):
-        self.t = 1_800_000_000.0
+        self.t = 1000.0
         self.sleeps = []
 
     def now(self):
@@ -229,20 +180,23 @@ class Clock:
 
 class Base(unittest.TestCase):
     def setUp(self):
+        ndl_search._reset_shared()
         self._orig = urllib.request.urlopen
-        self.calls = []        # list of Request objects
-        self.queue = []        # list of (status, headers, body) or Exception
+        self.calls = []
+        self.queue = []
 
         def fake(req, timeout=None, context=None):
             self.calls.append(req)
             item = self.queue.pop(0) if len(self.queue) > 1 else self.queue[0]
             if isinstance(item, Exception):
                 raise item
-            status, headers, body = item
+            status, headers, body = item[:3]
+            flag = item[3] if len(item) > 3 else None
             body = body.encode("utf-8") if isinstance(body, str) else body
             if status >= 400:
-                raise HTTPError(req.full_url, status, "err", _headers(headers), io.BytesIO(body))
-            return FakeResponse(body, status, _headers(headers))
+                cls = TruncatedHTTPError if flag == "truncated" else HTTPError
+                raise cls(req.full_url, status, "err", _headers(headers), io.BytesIO(body))
+            return FakeResponse(body, status, _headers(headers), incomplete=(flag == "truncated"))
 
         urllib.request.urlopen = fake
         self.clock = Clock()
@@ -250,6 +204,7 @@ class Base(unittest.TestCase):
 
     def tearDown(self):
         urllib.request.urlopen = self._orig
+        ndl_search._reset_shared()
 
     def respond(self, *items):
         self.queue = list(items)
@@ -259,66 +214,354 @@ class Base(unittest.TestCase):
         return {k: v[0] for k, v in urllib.parse.parse_qs(p.query).items()}
 
 
-# ── URL building ────────────────────────────────────────────────
+# ── URL building and input validation ──────────────────────────
 
 class URLTest(Base):
     def test_opensearch_url_is_utf8_and_skips_empty(self):
-        self.respond((200, {}, OPENSEARCH))
+        self.respond((200, {}, OS_REAL))
         self.api.search(title="儒學年表", publisher="斯文会", cnt=2)
         url = self.calls[0].full_url
         self.assertTrue(url.startswith("https://ndlsearch.ndl.go.jp/api/opensearch?"))
         self.assertIn("title=%E5%84%92%E5%AD%B8%E5%B9%B4%E8%A1%A8", url)
         self.assertNotIn("creator=", url)
-        self.assertEqual(self.qs()["cnt"], "2")
-        self.assertEqual(self.qs()["idx"], "1")
+        self.assertEqual((self.qs()["cnt"], self.qs()["idx"]), ("2", "1"))
 
     def test_user_agent_is_descriptive(self):
-        self.respond((200, {}, OPENSEARCH))
+        self.respond((200, {}, OS_REAL))
         self.api.search(any="儒学")
         ua = self.calls[0].get_header("User-agent")
         self.assertIn("humanities-skills/ndl-search/", ua)
         self.assertIn("github.com/kltng/humanities-skills", ua)
 
-    def test_cql_quotes_and_escapes(self):
+    def test_cql_quotes_escapes_and_whitelists(self):
         self.assertEqual(NDLSearch.cql(title="儒学年表", from_="1900", until="1950"),
-                         'title="儒学年表" AND from="1900" AND until="1950"')
-        self.assertEqual(NDLSearch.cql(title='a "b"'), 'title="a \\"b\\""')
+                         'title = "儒学年表" AND from = "1900" AND until = "1950"')
+        self.assertEqual(NDLSearch.cql(title='a "b"'), 'title = "a \\"b\\""')
         with self.assertRaises(ValueError):
             NDLSearch.cql(title=None)
+        with self.assertRaises(ValueError):                 # finding 16: unknown index name
+            NDLSearch.cql(**{'title="x" OR anywhere': "y"})
 
     def test_sru_url_asks_for_xml_packing(self):
-        self.respond((200, {}, sru_answer([RECORD_V3], 1, "0")))
-        self.api.record("https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864")
+        self.respond((200, {}, SRU_V3_REAL))
+        self.api.record("https://ndlsearch.ndl.go.jp/books/R100000002-I000000583552")
         q = self.qs()
-        self.assertEqual(q["operation"], "searchRetrieve")
-        self.assertEqual(q["recordPacking"], "xml")
-        self.assertEqual(q["recordSchema"], "dcndl_v3")
-        self.assertEqual(q["query"], 'itemno="R100000002-I000000572864"')
+        self.assertEqual((q["operation"], q["recordPacking"], q["recordSchema"]),
+                         ("searchRetrieve", "xml", "dcndl_v3"))
+        self.assertEqual(q["query"], 'itemno = "R100000002-I000000583552"')
         self.assertNotIn("onlyBib", q)
 
     def test_record_lookups(self):
-        self.respond((200, {}, sru_answer([RECORD_V3], 1, "0")))
-        self.api.record(jpno="43025433")
+        self.respond((200, {}, SRU_V3_REAL))
+        self.api.record(jpno="43036177")
         self.api.record(isbn="978-4-8447-0236-8")
-        self.assertEqual(self.qs(0)["query"], 'jpno="43025433"')
-        self.assertEqual(self.qs(1)["query"], 'isbn="9784844702368"')
-        with self.assertRaises(ValueError):
-            self.api.record("not a token")
-        with self.assertRaises(ValueError):
-            self.api.record()
+        self.assertEqual(self.qs(0)["query"], 'jpno = "43036177"')
+        self.assertEqual(self.qs(1)["query"], 'isbn = "9784844702368"')
 
-    def test_search_needs_a_field(self):
-        with self.assertRaises(ValueError):
-            self.api.search(dpid="ndl-dl")
+    def test_item_number_keeps_suffix_roundtrip(self):          # finding 1
+        self.respond((200, {}, OS_SUFFIX_SYNTH))
+        env = self.api.search(any="儒学", cnt=1)
+        tok = env["items"][0]["source_id"]
+        self.assertEqual(tok, "R100000092-I2324_418254")
+        self.respond((200, {}, sru_answer([rdf_with_token(tok)], 1, "0")))
+        self.api.record(tok)
+        self.assertEqual(self.qs(1)["query"], 'itemno = "R100000092-I2324_418254"')
+        self.assertEqual(ndl_search.parse_item_number("R100000146-I106433_BB00083761"),
+                         "R100000146-I106433_BB00083761")
+
+    def test_bad_inputs_never_reach_the_network(self):           # findings 1, 16
+        bad = [lambda: self.api.record("junkR100000146-I106433_BB00083761!"),
+               lambda: self.api.record("https://example.org/books/R100000002-I000000583552"),
+               lambda: self.api.record("not a token"),
+               lambda: self.api.record(),
+               lambda: self.api.record(jpno="x"),
+               lambda: self.api.record(isbn="---"),
+               lambda: self.api.sru(""),
+               lambda: self.api.sru("   "),
+               lambda: self.api.search(any="   "),
+               lambda: self.api.search(dpid="ndl-dl"),
+               lambda: self.api.search(title="x", from_="19xx"),
+               lambda: self.api.manifest("https://example.org/?x=dl.ndl.go.jp/pid/969133"),
+               lambda: self.api.manifest("abc"),
+               lambda: self.api.sru("title=x", schema="dc")]            # finding 6: dc removed
+        for f in bad:
+            with self.assertRaises(ValueError):
+                f()
         self.assertEqual(self.calls, [])
 
-    def test_requests_are_spaced(self):
-        api = NDLSearch(min_interval=2.0, sleep=self.clock.sleep, clock=self.clock.now)
-        self.respond((200, {}, OPENSEARCH))
-        api.search(any="a")
-        api.search(any="b")
-        self.assertEqual(len(self.calls), 2)
+    def test_pid_forms(self):
+        for v in ("969133", "info:ndljp/pid/969133", "https://dl.ndl.go.jp/pid/969133",
+                  "https://www.dl.ndl.go.jp/pid/969133/"):
+            self.assertEqual(ndl_search.parse_pid(v), "969133")
+
+
+# ── transport: lock, spacing, retries, truncation, cooldown ────
+
+class TransportTest(Base):
+    def test_one_request_at_a_time_across_threads_and_clients(self):   # finding 9
+        state = {"now": 0, "peak": 0}
+        lock = threading.Lock()
+
+        def slow(req, timeout=None, context=None):
+            with lock:
+                state["now"] += 1
+                state["peak"] = max(state["peak"], state["now"])
+            time.sleep(0.05)
+            with lock:
+                state["now"] -= 1
+            return FakeResponse(OS_REAL.encode(), 200, _headers({}))
+
+        urllib.request.urlopen = slow
+        for same in (True, False):
+            ndl_search._reset_shared()
+            state.update(now=0, peak=0)
+            a = NDLSearch(min_interval=0)
+            b = a if same else NDLSearch(min_interval=0)
+            barrier = threading.Barrier(2)
+            out = []
+
+            def go(c):
+                barrier.wait(timeout=2)
+                out.append(c.search(any="x")["status"])
+
+            ts = [threading.Thread(target=go, args=(c,)) for c in (a, b)]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+            self.assertEqual(out, ["ok", "ok"])
+            self.assertEqual(state["peak"], 1, f"same client={same}")
+
+    def test_spacing_shared_by_two_clients(self):
+        a = NDLSearch(min_interval=2.0, sleep=self.clock.sleep, clock=self.clock.now)
+        b = NDLSearch(min_interval=2.0, sleep=self.clock.sleep, clock=self.clock.now)
+        self.respond((200, {}, OS_REAL))
+        a.search(any="a")
+        b.search(any="b")
         self.assertEqual(self.clock.sleeps, [2.0])
+
+    def test_429_without_retry_after_backs_off_then_gives_up(self):
+        self.respond((429, {}, ERROR_429_REAL))
+        env = self.api.search(any="日本", idx=7)
+        self.assertEqual(env["status"], "rate_limited")
+        self.assertEqual(len(self.calls), 4)                   # first try + 3 retries
+        self.assertEqual(self.clock.sleeps, [5.0, 15.0, 45.0])
+        self.assertIn("concurrent-access limit", env["error"])
+        self.assertEqual(env["start"], 7)                      # finding 15
+        self.assertIsNone(env["retry_after"])
+        self.assertEqual(env["retry_at"], "unknown")
+
+    def test_429_then_success(self):
+        self.respond((429, {"Retry-After": "2"}, ERROR_429_REAL), (200, {}, OS_REAL))
+        self.assertEqual(self.api.search(any="日本")["status"], "ok")
+        self.assertEqual(self.clock.sleeps, [2.0])
+
+    def test_retry_after_http_date(self):
+        when = email.utils.formatdate(time.time() + 7, usegmt=True)
+        self.respond((429, {"Retry-After": when}, ERROR_429_REAL), (200, {}, OS_REAL))
+        self.api.search(any="日本")
+        self.assertAlmostEqual(self.clock.sleeps[0], 7.0, delta=1.5)
+
+    def test_budget_includes_spacing(self):                     # finding 10
+        api = NDLSearch(min_interval=2.0, sleep=self.clock.sleep, clock=self.clock.now)
+        self.respond((429, {"Retry-After": "0"}, "x"), (429, {"Retry-After": "90"}, "x"), (200, {}, OS_REAL))
+        env = api.search(any="日本")
+        self.assertEqual(env["status"], "rate_limited")
+        self.assertEqual(len(self.calls), 2)
+        self.assertLessEqual(sum(self.clock.sleeps), 90.0)
+        self.assertEqual(env["retry_after"], 90.0)
+
+    def test_huge_retry_after_does_not_crash(self):             # finding 10
+        self.respond((503, {"Retry-After": "9" * 500}, "server text"))
+        env = self.api.search(any="日本", raw=True)
+        self.assertEqual(env["status"], "unavailable")         # C2: 503 → unavailable
+        self.assertEqual(env["retry_at"], "unknown")
+        self.assertIsNone(env["retry_after"])
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(env["raw"], "server text")
+
+    def test_fractional_retry_after_is_invalid(self):           # finding 10
+        self.respond((429, {"Retry-After": "1.5"}, ERROR_429_REAL), (200, {}, OS_REAL))
+        self.api.search(any="日本")
+        self.assertEqual(self.clock.sleeps, [5.0])
+        self.assertIsNone(ndl_search.parse_retry_after("1.5"))
+        self.assertIsNone(ndl_search.parse_retry_after("１２"))   # not ASCII digits
+
+    def test_retry_after_beyond_budget_is_reported_not_waited(self):
+        self.respond((429, {"Retry-After": "120"}, ERROR_429_REAL))
+        env = self.api.search(any="日本")
+        self.assertEqual((len(self.calls), self.clock.sleeps, env["status"]), (1, [], "rate_limited"))
+        self.assertEqual(env["retry_after"], 120.0)
+        self.assertIn(env["retry_at"], env["error"])
+
+    def test_cooldown_blocks_follow_up_requests(self):           # finding 11
+        self.respond((429, {"Retry-After": "120"}, ERROR_429_REAL), (200, {}, SRU_V3_REAL))
+        self.api.search(any="日本")
+        env = self.api.record("R100000002-I000000583552")
+        self.assertEqual(env["status"], "rate_limited")
+        self.assertIn("No request was sent", env["error"])
+        self.assertEqual(len(self.calls), 1)
+        self.clock.t += 121
+        self.assertEqual(self.api.record("R100000002-I000000583552")["status"], "ok")
+        self.assertEqual(len(self.calls), 2)
+
+    def test_503_beyond_budget_is_unavailable(self):
+        self.respond((503, {"Retry-After": "600"}, "busy"))
+        env = self.api.search(any="日本")
+        self.assertEqual((env["status"], len(self.calls)), ("unavailable", 1))
+
+    def test_truncated_200_and_503(self):                       # finding 12
+        self.respond((200, {}, "<rss>partial", "truncated"))
+        env = self.api.search(any="日本", raw=True)
+        self.assertEqual((env["status"], env["http_status"]), ("error", 200))
+        self.assertIn("truncated", env["error"])
+        self.assertEqual(env["raw"], "<rss>partial")
+        ndl_search._reset_shared()
+        self.respond((503, {}, "", "truncated"))
+        env = self.api.search(any="日本", raw=True)
+        self.assertEqual((env["status"], env["http_status"]), ("error", 503))
+        self.assertEqual(env["raw"], "partial 503 b")
+
+    def test_empty_200(self):
+        self.respond((200, {}, ""))
+        env = self.api.search(any="日本")
+        self.assertEqual(env["status"], "unavailable")
+        self.assertIn("cause unknown", env["error"])
+
+    def test_202_firewall_challenge_is_not_retried(self):
+        self.respond((202, {"x-amzn-waf-action": "challenge"}, ""))
+        env = self.api.sru('title="x"')
+        self.assertEqual((env["status"], len(self.calls)), ("unavailable", 1))
+        self.assertIn("firewall", env["error"])
+
+    def test_http_500_and_network_error(self):
+        self.respond((500, {}, "oops"))
+        env = self.api.search(any="日本")
+        self.assertEqual((env["status"], env["http_status"], len(self.calls)), ("error", 500, 1))
+        self.respond(URLError("timed out"))
+        env = self.api.search(any="日本")
+        self.assertEqual(env["status"], "error")
+        self.assertIn("network error", env["error"])
+
+
+# ── parsing and answer validation ──────────────────────────────
+
+class ParseTest(Base):
+    def test_opensearch_real(self):
+        self.respond((200, {}, OS_REAL))
+        env = self.api.search(title="儒学年表", publisher="斯文会", cnt=2)
+        self.assertEqual((env["status"], env["total"], env["count"], env["next_start"]), ("ok", 2, 2, None))
+        a, b = env["items"]
+        self.assertEqual((a["source_id"], b["source_id"]), ("R100000002-I000000583552", "R100000002-I000000904179"))
+        ids = {d["type"]: d["value"] for d in a["identifiers"]}
+        self.assertEqual((ids["NDLBibID"], ids["JPNO"]), ("000000583552", "43036177"))   # leading zeros kept
+        self.assertIn({"role": "viewer", "url": "https://dl.ndl.go.jp/pid/969133"}, a["links"])
+        self.assertNotIn("iiif_manifest", [l["role"] for l in a["links"]])
+        self.assertEqual([d["pid"] for d in a["digital_copies"]], ["969133"])
+        self.assertIsNone(a["holdings"])
+        self.assertEqual(a["provider"]["evidence"], "item number in the permalink")
+
+    def test_opensearch_zero_real(self):
+        self.respond((200, {}, OS_ZERO_REAL))
+        env = self.api.search(title="儒学年表ZZQXW")
+        self.assertEqual((env["status"], env["total"], env["items"]), ("zero", 0, []))
+
+    def test_unexpected_200_bodies_are_errors(self):             # finding 2
+        cases = [("sru", "<html><body>Sorry</body></html>"),
+                 ("search", "<html><body>Sorry</body></html>"),
+                 ("sru", "<rss><channel/></rss>"),
+                 ("search", "<rss><channel/></rss>"),
+                 ("sru", sru_answer(['<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>'], 1)),
+                 ("sru", SRU_ZERO_REAL.replace("Record does not exist", "illegal query syntax")
+                  .replace("<diagnostics>", "<numberOfRecords>0</numberOfRecords><diagnostics>")),
+                 ("sru", SRU_ZERO_REAL.replace("Record does not exist", "Index does not exist")),
+                 ("sru", sru_answer([], 3)),
+                 ("search", "{}")]
+        for method, body in cases:
+            self.respond((200, {}, body))
+            env = getattr(self.api, method)("hello", raw=True)
+            self.assertEqual(env["status"], "error", f"{method}: {body[:60]}")
+            self.assertEqual(env["raw"], body)
+
+    def test_unrecognised_record_shape(self):                    # finding 6
+        dc = ('<srw_dc:dc xmlns:srw_dc="info:srw/schema/1/dc-schema" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+              '<dc:title>x</dc:title></srw_dc:dc>')                 # SYNTHETIC simple-DC record
+        self.respond((200, {}, sru_answer([dc], 1, "0")))
+        env = self.api.sru('title="x"', schema="dcndl")
+        self.assertEqual(env["status"], "error")
+        self.assertIn("unrecognised record shape", env["error"])
+
+    def test_sru_zero_real(self):
+        self.respond((200, {}, SRU_ZERO_REAL))
+        env = self.api.sru('title="儒学年表ZZQXW"')
+        self.assertEqual((env["status"], env["total"], env["items"]), ("zero", 0, []))
+
+    def test_sru_v3_real_holdings_sources_and_copy(self):         # findings 3, 4, 20
+        self.respond((200, {}, SRU_V3_REAL))
+        env = self.api.record("R100000002-I000000583552")
+        it = env["items"][0]
+        self.assertEqual(it["source_id"], "R100000002-I000000583552")
+        self.assertEqual([h["library"] for h in it["holdings"]],
+                         ["東京都立中央図書館", "神奈川県立図書館", "大阪府立中央図書館", "福岡県立図書館", "国立国会図書館"])
+        self.assertEqual(it["holdings_summary"], {"entries": 5, "distinct_libraries": 5, "other_source_records": 2})
+        ndl = next(h for h in it["holdings"] if h["library_code"] == "0000")
+        self.assertEqual(ndl["call_numbers"], ["R121.3-Sh21ウ"])
+        self.assertEqual(ndl["local_call_numbers"], ["510-19イ", "YD5-H-R121.3-Sh21ウ"])
+        tokyo = it["holdings"][0]
+        self.assertEqual((tokyo["library_code"], tokyo["availability"]), ("1311", "閲可/個否/協否"))
+        self.assertIsNone(it["holdings"][2]["availability"])     # Osaka sends none
+        self.assertEqual([s["item_id"] for s in it["source_records"]],
+                         ["R100000136-I1970867909861418798", "R100000146-I106433_BB00083761"])
+        for s in it["source_records"]:
+            self.assertIn({"type": "NIIBibID", "value": "BN03966690"}, s["identifiers"])
+        dc = it["digital_copies"]
+        self.assertEqual([d["pid"] for d in dc], ["969133"])
+        self.assertEqual(dc[0]["rights"], {"uri": "https://creativecommons.org/publicdomain/mark/1.0/", "label": "PDM"})
+        self.assertEqual(dc[0]["item_id"], "R100000039-I969133")
+        all_items = [h["item_id"] for h in it["holdings"]] + [s["item_id"] for s in it["source_records"]]
+        self.assertNotIn("R100000039-I969133", all_items)
+        self.assertEqual(set(env["facets"]), {"REPOSITORY_NO", "NDC", "ISSUED_DATE", "LIBRARY"})
+
+    def test_only_bib_means_holdings_not_requested(self):          # finding 3
+        self.respond((200, {}, SRU_V3_REAL))
+        it = self.api.sru('title="x"', only_bib=True)["items"][0]
+        self.assertIsNone(it["holdings"])
+        self.assertIsNone(it["source_records"])
+        self.assertIn("not requested", it["holdings_note"])
+        self.assertEqual(self.qs()["onlyBib"], "true")
+
+    def test_mixed_item_keeps_holding_and_copy(self):             # findings 3, 8
+        self.respond((200, {}, sru_answer([RECORD_MIXED_SYNTH], 1, "0")))
+        it = self.api.sru('title="x"')["items"][0]
+        self.assertEqual([h["library"] for h in it["holdings"]], ["国立国会図書館"])
+        self.assertEqual([d["pid"] for d in it["digital_copies"]], ["1234567"])
+        pv = it["provider"]
+        self.assertEqual(pv["evidence"], "item number in the record URI")
+        self.assertEqual(pv["provenance_name"], "Some Collection")
+
+    def test_string_packing_keeps_facets(self):                  # finding 5
+        self.respond((200, {}, SRU_V3_REAL))
+        xml_env = self.api.sru('title="x"')
+        self.respond((200, {}, SRU_V3_STRING_REAL))
+        str_env = self.api.sru('title="x"')
+        self.assertEqual(str_env["facets"], xml_env["facets"])
+        self.assertEqual(str_env["items"][0]["title"], xml_env["items"][0]["title"])
+        self.respond((200, {}, SRU_V2_STRING_REAL))
+        v2 = self.api.sru('title="儒學年表"', schema="dcndl")
+        self.assertEqual(set(v2["facets"]), {"REPOSITORY_NO", "NDC", "ISSUED_DATE", "LIBRARY"})
+        self.assertEqual(v2["facets"]["REPOSITORY_NO"]["R100000136"], 6)
+
+    def test_sru_v2_both_halves(self):                          # finding 20
+        self.respond((200, {}, sru_answer([RECORD_V2_SYNTH], 1, "0")))
+        it = self.api.sru('jpno="43025433"', schema="dcndl")["items"][0]
+        ids = {d["type"]: d["value"] for d in it["identifiers"]}
+        self.assertEqual((ids["JPNO"], ids["NDLBibID"]), ("43025433", "000000572864"))
+        self.assertEqual(it["date"], "1919")                      # from the second block
+        self.assertIn({"role": "authority", "url": "http://id.ndl.go.jp/auth/entity/00100859"}, it["links"])
+        self.assertEqual(it["holdings"][0]["call_numbers"], ["１２５／イ２／１"])
+
+    def test_raw_only_on_request(self):
+        self.respond((200, {}, OS_REAL))
+        self.assertNotIn("raw", self.api.search(any="x"))
+        self.assertEqual(self.api.search(any="x", raw=True)["raw"], OS_REAL)
 
 
 # ── paging ─────────────────────────────────────────────────────
@@ -330,275 +573,149 @@ class PagingTest(Base):
         with self.assertRaises(ValueError):
             self.api.search(any="日本", idx=0)
         self.assertEqual(self.calls, [])
-        self.respond((200, {}, OPENSEARCH))
+        self.respond((200, {}, OS_REAL))
         env = self.api.search(any="日本", idx=491, cnt=50)
         self.assertEqual(self.qs()["cnt"], "10")
         self.assertIn("count reduced to 10", env["note"])
 
-    def test_opensearch_next_start(self):
-        self.respond((200, {}, OPENSEARCH))
-        env = self.api.search(title="儒学年表", cnt=2)
-        self.assertEqual((env["total"], env["start"], env["count"], env["next_start"]), (3, 1, 2, 3))
-
     def test_sru_last_page_without_next_position(self):
-        self.respond((200, {}, sru_answer([RECORD_V3], 3, next_pos=None)))
+        self.respond((200, {}, sru_answer([rdf_with_token("R100000002-I3")], 3, next_pos=None)))
         env = self.api.sru('title="儒学年表"', start=3, maximum=1)
-        self.assertEqual(env["status"], "ok")
-        self.assertIsNone(env["next_start"])
-        self.respond((200, {}, sru_answer([RECORD_V3], 3, next_pos="0")))
+        self.assertEqual((env["status"], env["next_start"]), ("ok", None))
+        self.respond((200, {}, sru_answer([rdf_with_token("R100000002-I3")], 3, next_pos="0")))
         self.assertIsNone(self.api.sru('title="x"', start=3, maximum=1)["next_start"])
 
-    def test_sru_all_follows_pages_and_stops(self):
-        self.respond((200, {}, sru_answer([RECORD_V3], 2, "2")),
-                     (200, {}, sru_answer([RECORD_V2], 2, next_pos=None)))
+    def test_sru_all_distinct_pages(self):                       # finding 20
+        self.respond((200, {}, sru_answer([rdf_with_token("R100000002-I1")], 2, "2")),
+                     (200, {}, sru_answer([rdf_with_token("R100000002-I2")], 2, next_pos=None)))
         env = self.api.sru_all('title="儒学年表"', page_size=1)
-        self.assertEqual(len(self.calls), 2)
         self.assertEqual(self.qs(1)["startRecord"], "2")
-        self.assertEqual(env["count"], 2)
-        self.assertIsNone(env["next_start"])
+        self.assertEqual([i["source_id"] for i in env["items"]], ["R100000002-I1", "R100000002-I2"])
+        self.assertEqual((env["count"], env["next_start"], len(self.calls)), (2, None, 2))
 
+    def test_sru_all_requires_forward_progress(self):            # finding 14
+        self.respond((200, {}, sru_answer([rdf_with_token("R100000002-I1")], 3, next_pos="1")))
+        env = self.api.sru_all("q", page_size=1, limit=5)
+        self.assertEqual((len(self.calls), env["count"]), (1, 1))
+        self.respond((200, {}, sru_answer([rdf_with_token("R100000002-I1")], 3, next_pos="2")),
+                     (200, {}, sru_answer([rdf_with_token("R100000002-I2")], 3, next_pos="2")))
+        ndl_search._reset_shared()
+        self.calls.clear()
+        env = self.api.sru_all("q", page_size=1, limit=5)
+        self.assertEqual((len(self.calls), env["count"], env["next_start"]), (2, 2, None))
 
-# ── parsing ────────────────────────────────────────────────────
+    def test_sru_all_empty_later_page(self):                    # finding 14
+        self.respond((200, {}, sru_answer([rdf_with_token("R100000002-I1")], 2, "2")), (200, {}, SRU_ZERO_REAL))
+        env = self.api.sru_all("q", page_size=1)
+        self.assertEqual((env["status"], env["count"], env["next_start"]), ("ok", 1, None))
+        self.assertIn("no records", env["note"])
 
-class ParseTest(Base):
-    def test_opensearch_items(self):
-        self.respond((200, {}, OPENSEARCH))
-        env = self.api.search(title="儒学年表", dpid="ndl-dl", cnt=2)
-        self.assertEqual(env["status"], "ok")
-        a, b = env["items"]
-        self.assertEqual(a["source_id"], "R100000002-I000000572864")
-        self.assertEqual(a["title_reading"], "ソウ ゲン ミン シン ジュガク ネンピョウ")
-        self.assertEqual(a["date"], "1919")
-        ids = {d["type"]: d["value"] for d in a["identifiers"]}
-        self.assertEqual(ids["NDLBibID"], "000000572864")     # leading zeros kept
-        self.assertEqual(ids["JPNO"], "43025433")
-        self.assertEqual(ids["NDC"], "125")
-        roles = [(l["role"], l["url"]) for l in a["links"]]
-        self.assertEqual(roles.count(("permalink", "https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864")), 1)
-        self.assertIn(("viewer", "https://dl.ndl.go.jp/pid/957484"), roles)
-        self.assertNotIn("iiif_manifest", [r for r, _ in roles])   # never claimed without a check
-        self.assertEqual(a["digital_copies"][0]["pid"], "957484")
-        self.assertIsNone(a["holdings"])
-        self.assertEqual(a["provider"]["repository_no"], "R100000002")
-        self.assertTrue(a["provider"]["ndl_made"])
-        self.assertEqual(b["provider"]["name"], "CiNii Research")
-        self.assertIn("application", b["provider"]["metadata_terms"])
-        self.assertEqual({d["type"]: d["value"] for d in b["identifiers"]}["NIIBibID"], "BA76667123")
-
-    def test_opensearch_zero(self):
-        self.respond((200, {}, OPENSEARCH_ZERO))
-        env = self.api.search(title="儒学年表ZZQXW")
-        self.assertEqual((env["status"], env["total"], env["count"], env["items"]), ("zero", 0, 0, []))
-
-    def test_sru_v3_keeps_provider_holder_and_copy_apart(self):
-        self.respond((200, {}, sru_answer([RECORD_V3], 3, "2")))
-        env = self.api.sru('title="儒学年表"', maximum=1)
-        it = env["items"][0]
-        self.assertEqual(it["title"], "宋元明清儒学年表")
-        self.assertEqual(it["date"], "1919")
-        self.assertEqual(it["date_display"], "大正8")
-        pv = it["provider"]
-        self.assertEqual(pv["repository_no"], "R100000002")
-        self.assertEqual(pv["from"], "dcndl:bibRecordCategory")
-        self.assertEqual(pv["name"], "国立国会図書館蔵書")
-        self.assertEqual(pv["record_rights"]["uri"], "https://creativecommons.org/licenses/by/4.0/")
-        libs = [(h["library"], h["library_code"], h["call_number"]) for h in it["holdings"]]
-        self.assertIn(("岩手県立図書館", "0311", "１２５／イ２／１"), libs)
-        self.assertIn(("国立国会図書館", "0000", "370-107"), libs)
-        iwate = next(h for h in it["holdings"] if h["library"] == "岩手県立図書館")
-        self.assertEqual(iwate["availability"], "帯出禁止")
-        self.assertEqual(iwate["links"], [{"role": "opac", "url": "https://www.library.pref.iwate.jp/opac/advanced-search"}])
-        okura = next(h for h in it["holdings"] if h["repository_no"] == "R100000147")
-        self.assertIsNone(okura["library"])
-        self.assertEqual(okura["links"][0]["role"], "source_record")
-        self.assertEqual(len(it["digital_copies"]), 1)
-        dc = it["digital_copies"][0]
-        self.assertEqual((dc["pid"], dc["doi"], dc["access_rights"]), ("957484", "10.11501/957484", "インターネット公開"))
-        self.assertEqual(dc["rights"]["label"], "PDM")
-        self.assertNotIn("957484", [h["item_id"] for h in it["holdings"]])
-        self.assertEqual(env["facets"]["LIBRARY"]["岩手県立図書館"], 1)
-        self.assertIn("whole result set", env["facets_note"])
-        self.assertEqual(env["next_start"], 2)
-
-    def test_sru_v2_split_bibresource(self):
-        self.respond((200, {}, sru_answer([RECORD_V2], 1, "0")))
-        it = self.api.sru('jpno="43025433"', schema="dcndl")["items"][0]
-        self.assertEqual(it["creators"], ["今関, 寿麿, 1884-1970"])
-        self.assertIn({"role": "authority", "url": "http://id.ndl.go.jp/auth/entity/00100859"}, it["links"])
-        self.assertIsNone(it["provider"]["record_rights"])
-        self.assertEqual(it["holdings"][0]["library"], "岩手県立図書館")
-
-    def test_sru_string_packing(self):
-        self.respond((200, {}, sru_answer([RECORD_V3], 1, "0", packing="string")))
-        it = self.api.sru('title="儒学年表"')["items"][0]
-        self.assertEqual(it["title"], "宋元明清儒学年表")
-
-    def test_sru_zero_is_a_diagnostic(self):
-        self.respond((200, {}, SRU_NO_RECORD))
-        env = self.api.sru('title="儒学年表ZZQXW"')
-        self.assertEqual((env["status"], env["total"], env["items"]), ("zero", 0, []))
-
-    def test_sru_other_diagnostic_is_error(self):
-        self.respond((200, {}, SRU_BAD_QUERY))
-        env = self.api.sru("title=")
-        self.assertEqual(env["status"], "error")
-        self.assertIn("illegal query syntax", env["error"])
-
-    def test_raw_only_on_request(self):
-        self.respond((200, {}, OPENSEARCH))
-        self.assertNotIn("raw", self.api.search(any="x"))
-        self.assertEqual(self.api.search(any="x", raw=True)["raw"], OPENSEARCH)
-
-    def test_not_xml_is_error(self):
-        self.respond((200, {}, "<html><body>maintenance</body>"))
-        env = self.api.search(any="x")
-        self.assertEqual(env["status"], "error")
-
-
-# ── failures and retries ───────────────────────────────────────
-
-class RetryTest(Base):
-    def test_429_without_retry_after_backs_off_then_gives_up(self):
-        self.respond((429, {}, ERROR_429))
-        env = self.api.search(any="日本")
-        self.assertEqual(env["status"], "rate_limited")
-        self.assertEqual(len(self.calls), 4)                   # first try + 3 retries
-        self.assertEqual(self.clock.sleeps, [5.0, 15.0, 45.0])
-        self.assertIn("concurrent-access limit", env["error"])
-        self.assertIsNone(env["total"])
-        self.assertEqual(env["items"], [])
-
-    def test_429_then_success(self):
-        self.respond((429, {"Retry-After": "2"}, ERROR_429), (200, {}, OPENSEARCH))
-        env = self.api.search(any="日本")
-        self.assertEqual(env["status"], "ok")
-        self.assertEqual(self.clock.sleeps, [2.0])
-
-    def test_retry_after_http_date(self):
-        when = email.utils.formatdate(self.clock.t + 7, usegmt=True)
-        self.respond((429, {"Retry-After": when}, ERROR_429), (200, {}, OPENSEARCH))
-        self.api.search(any="日本")
-        self.assertAlmostEqual(self.clock.sleeps[0], 7.0, delta=1.0)
-
-    def test_retry_after_beyond_budget_is_reported_not_waited(self):
-        self.respond((429, {"Retry-After": "120"}, ERROR_429))
-        env = self.api.search(any="日本")
-        self.assertEqual(len(self.calls), 1)
-        self.assertEqual(self.clock.sleeps, [])
-        self.assertEqual(env["status"], "rate_limited")
-        self.assertIn("UTC", env["retry_after"])
-        self.assertIn(env["retry_after"], env["error"])
-
-    def test_503_beyond_budget_is_unavailable(self):
-        self.respond((503, {"Retry-After": "600"}, "busy"))
-        env = self.api.search(any="日本")
-        self.assertEqual(env["status"], "unavailable")
-        self.assertEqual(len(self.calls), 1)
-
-    def test_invalid_retry_after_is_ignored(self):
-        self.respond((429, {"Retry-After": "soon"}, ERROR_429), (200, {}, OPENSEARCH))
-        self.api.search(any="日本")
-        self.assertEqual(self.clock.sleeps, [5.0])
-
-    def test_empty_200(self):
-        self.respond((200, {}, ""))
-        env = self.api.search(any="日本")
-        self.assertEqual(env["status"], "unavailable")
-        self.assertIn("cause unknown", env["error"])
-
-    def test_202_firewall_challenge_is_not_retried(self):
-        self.respond((202, {"x-amzn-waf-action": "challenge"}, ""))
-        env = self.api.sru('title="x"')
-        self.assertEqual(env["status"], "unavailable")
-        self.assertIn("firewall", env["error"])
-        self.assertEqual(len(self.calls), 1)
-
-    def test_http_500_is_error(self):
-        self.respond((500, {}, "oops"))
-        env = self.api.search(any="日本")
-        self.assertEqual((env["status"], env["http_status"]), ("error", 500))
-        self.assertEqual(len(self.calls), 1)
-
-    def test_network_error(self):
-        self.respond(URLError("timed out"))
-        env = self.api.search(any="日本")
-        self.assertEqual(env["status"], "error")
-        self.assertIn("network error", env["error"])
+    def test_sru_all_partial_on_failed_page(self):               # finding 14
+        self.respond((200, {}, sru_answer([rdf_with_token("R100000002-I1")], 2, "2")),
+                     (503, {"Retry-After": "99"}, "busy"))
+        env = self.api.sru_all("q", page_size=1)
+        self.assertTrue(env["partial"])
+        self.assertEqual((env["page_status"], env["http_status"], env["failed_page_start"], env["count"]),
+                         ("unavailable", 503, 2, 1))
+        self.assertEqual(env["retry_after"], 99.0)
 
 
 # ── manifests ──────────────────────────────────────────────────
 
 class ManifestTest(Base):
-    def test_valid_manifest(self):
-        self.respond((200, {}, MANIFEST))
+    def test_real_manifest(self):
+        self.respond((200, {}, MANIFEST_REAL))
         env = self.api.manifest("https://dl.ndl.go.jp/pid/969133")
         self.assertEqual(self.calls[0].full_url, "https://dl.ndl.go.jp/api/iiif/969133/manifest.json")
-        self.assertEqual((env["status"], env["title"], env["canvas_count"]), ("ok", "日本儒学年表", 3))
+        self.assertEqual((env["status"], env["title"], env["canvas_count"]), ("ok", "日本儒学年表", 232))
         self.assertEqual(env["attribution"], "国立国会図書館 National Diet Library, JAPAN")
+        self.assertEqual(env["persistent_id"], "info:ndljp/pid/969133")
         self.assertIn({"role": "iiif_manifest", "url": "https://dl.ndl.go.jp/api/iiif/969133/manifest.json"},
                       env["links"])
 
     def test_404_keeps_viewer(self):
-        self.respond((404, {}, MANIFEST_404))
+        self.respond((404, {}, '{"itemId":"info:ndljp/pid/957484","checkResult":"NG"}'))
         env = self.api.manifest("957484")
-        self.assertEqual(env["status"], "unavailable")
+        self.assertEqual((env["status"], env["http_status"]), ("unavailable", 404))
         self.assertEqual(env["viewer"], "https://dl.ndl.go.jp/pid/957484")
         self.assertNotIn("iiif_manifest", [l["role"] for l in env["links"]])
         self.assertNotIn("title", env)
-        self.assertEqual(len(self.calls), 1)
 
-    def test_json_that_is_not_a_manifest(self):
-        self.respond((200, {}, '{"checkResult": "OK"}'))
+    def test_malformed_manifests_are_rejected(self):              # finding 13 (SYNTHETIC JSON)
+        bad = ['{"type":"Manifest","items":[null,"bad",1]}',
+               '{"@type":"sc:Manifest","sequences":{"a":1}}',
+               '{"@type":"sc:Manifest","sequences":[{"canvases":[{}]}]}',
+               '{"type":"Manifest","items":[]}',
+               '{"checkResult":"OK"}', "[]", "not json"]
+        for body in bad:
+            self.respond((200, {}, body))
+            env = self.api.manifest("969133", raw=True)
+            self.assertEqual(env["status"], "unavailable", body)
+            self.assertNotIn("iiif_manifest", [l["role"] for l in env["links"]])
+            self.assertEqual(env["raw"], body)
+
+    def test_odd_optional_fields_do_not_crash(self):              # finding 13 (SYNTHETIC JSON)
+        body = json.dumps({"type": "Manifest", "label": {"ja": ["題"]},
+                           "items": [{"type": "Canvas"}, {"type": "Canvas"}],
+                           "requiredStatement": "x", "metadata": [{"label": {"@value": []}}, "junk"]})
+        self.respond((200, {}, body))
         env = self.api.manifest("969133")
-        self.assertEqual(env["status"], "unavailable")
-        self.assertNotIn("canvas_count", env)
-
-    def test_check_manifest_v3(self):
-        info = NDLSearch.check_manifest({"type": "Manifest", "label": {"ja": ["題"]}, "items": [{}, {}],
+        self.assertEqual((env["status"], env["title"], env["canvas_count"]), ("ok", "題", 2))
+        self.assertNotIn("attribution", env)
+        info = NDLSearch.check_manifest({"type": "Manifest", "items": [{"type": "Canvas"}],
                                          "requiredStatement": {"label": {"en": ["Attribution"]},
                                                                "value": {"en": ["NDL"]}}})
-        self.assertEqual((info["title"], info["canvas_count"], info["attribution"]), ("題", 2, "Attribution: NDL"))
-        self.assertIsNone(NDLSearch.check_manifest({"@type": "sc:Manifest"}))
-        self.assertIsNone(NDLSearch.check_manifest([]))
-
-    def test_bad_pid(self):
-        with self.assertRaises(ValueError):
-            self.api.manifest("abc")
+        self.assertEqual(info["attribution"], "Attribution: NDL")
 
 
-# ── providers ──────────────────────────────────────────────────
+# ── providers and terms ────────────────────────────────────────
 
 class ProviderTest(Base):
-    def test_unknown_number(self):
-        pv = self.api.provider("R100000001")
-        self.assertIsNone(pv["name"])
-        self.assertIn("not in NDL's API provider table", pv["metadata_terms"])
+    def test_footnotes_kept(self):                               # finding 7
+        def notes(key):
+            return {n["note"]: n["text"] for r in self.api.find_provider(key) for n in r["note_texts"]}
+        self.assertIn("dcterms:abstract", notes("jstage")["2"])
+        self.assertIn("CC BYもしくはCC0", notes("u-kobe-s")["7"])
+        self.assertIn("明示された利用条件が優先", notes("u-tokyo")["5"])
+        self.assertIn("ADEAC", notes("adeac")["4"])
+        self.assertIn("CC BY", notes("iss-ndl-opac")["1"])
+        pv = self.api.provider("R000000016")
+        self.assertEqual(pv["effective_terms"]["notes"][0]["url"],
+                         "https://ndlsearch.ndl.go.jp/help/api/provider#cite-2")
+        self.assertIn("provider-table note", pv["effective_terms"]["text"])
 
-    def test_number_with_mixed_terms(self):
-        pv = self.api.provider("R100000039")
-        self.assertIn("depends on the data provider", pv["metadata_terms"])
-        self.assertGreater(len(pv["candidates"]), 1)
+    def test_effective_terms_precedence(self):                   # finding 8
+        cc0 = "https://creativecommons.org/publicdomain/zero/1.0/"
+        for code in ("R100000102", "R100000039", "R100000001"):
+            pv = self.api.provider(code, rights_uri=cc0)
+            self.assertEqual(pv["effective_terms"]["basis"], "record_rights", code)
+            self.assertIn(cc0, pv["effective_terms"]["text"])
+        self.assertEqual(self.api.provider("R100000102", rights_uri=cc0)["table_terms"]["text"][:8], "CC BY-SA")
+        self.assertEqual(self.api.provider("R100000039")["effective_terms"]["basis"], "candidates")
+        self.assertEqual(self.api.provider("R100000001")["effective_terms"]["basis"], "unknown")
+        pv = self.api.provider("R100000136")
+        self.assertEqual((pv["effective_terms"]["basis"], pv["name"]), ("provider_table", "CiNii Research"))
 
-    def test_record_rights_kept(self):
-        pv = self.api.provider("R100000002", "https://creativecommons.org/licenses/by/4.0/", "CC BY（表示）",
-                               "国立国会図書館蔵書")
-        self.assertEqual(pv["name"], "国立国会図書館蔵書")
-        self.assertTrue(pv["ndl_made"])
-        self.assertEqual(pv["record_rights"]["label"], "CC BY（表示）")
+    def test_ambiguous_repository_gets_no_single_name(self):     # finding 8
+        rdf = RDF_OPEN + """<dcndl:BibAdminResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000002-I9">
+          <dcndl:bibRecordCategory>R100000002</dcndl:bibRecordCategory></dcndl:BibAdminResource>
+          <dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000002-I9#material"><dcterms:title>t</dcterms:title></dcndl:BibResource>
+          <dcndl:Item rdf:about="https://ndlsearch.ndl.go.jp/books/R100000039-I5#item">
+            <rdfs:seeAlso rdf:resource="https://example.org/rec/5"/></dcndl:Item></rdf:RDF>"""  # SYNTHETIC
+        self.respond((200, {}, sru_answer([rdf], 1, "0")))
+        src = self.api.sru('title="t"')["items"][0]["source_records"][0]
+        self.assertIsNone(src["repository_name"])
+        self.assertEqual(src["repository_candidates"], 4)
 
-    def test_find_by_dpid(self):
-        rows = self.api.find_provider("ciniir")
-        self.assertEqual(rows[0]["repository_no"], "R100000136")
 
-
-# ── command line ───────────────────────────────────────────────
+# ── command line and the documented example ────────────────────
 
 class CLITest(Base):
     def run_cli(self, *args):
         out = io.StringIO()
         orig = ndl_search.NDLSearch.__init__.__defaults__
-        # same fake clock for the CLI's own client
-        ndl_search.NDLSearch.__init__.__defaults__ = (0, 30.0, NDLSearch.USER_AGENT, self.clock.sleep, self.clock.now)
+        ndl_search.NDLSearch.__init__.__defaults__ = (0, 30.0, NDLSearch.USER_AGENT, self.clock.sleep,
+                                                      self.clock.now, ndl_search.MAX_RETRIES, ndl_search.WAIT_BUDGET)
         try:
             with contextlib.redirect_stdout(out):
                 code = ndl_search._main(list(args))
@@ -607,40 +724,99 @@ class CLITest(Base):
         return code, out.getvalue()
 
     def test_json_on_failure(self):
-        self.respond((429, {}, ERROR_429))
+        self.respond((429, {}, ERROR_429_REAL))
         code, out = self.run_cli("search", "日本", "--json")
         env = json.loads(out)
-        self.assertEqual(code, 1)
-        self.assertEqual(env["status"], "rate_limited")
-        self.assertIn("error", env)
-        self.assertEqual(env["items"], [])
+        self.assertEqual((code, env["status"], env["items"], env["start"]), (1, "rate_limited", [], 1))
 
     def test_text_output(self):
-        self.respond((200, {}, OPENSEARCH))
+        self.respond((200, {}, OS_REAL))
         code, out = self.run_cli("search", "--title", "儒学年表")
         self.assertEqual(code, 0)
-        self.assertIn("3 found; showing 1-2; next page starts at 3", out)
-        self.assertIn("宋元明清儒学年表", out)
-        self.assertIn("viewer: https://dl.ndl.go.jp/pid/957484", out)
+        self.assertIn("2 found; showing 1-2", out)
+        self.assertIn("item number: R100000002-I000000583552", out)
+        self.assertIn("viewer: https://dl.ndl.go.jp/pid/969133", out)
 
-    def test_record_text_shows_holdings(self):
-        self.respond((200, {}, sru_answer([RECORD_V3], 1, "0")))
-        code, out = self.run_cli("record", "R100000002-I000000572864")
+    def test_record_text(self):
+        self.respond((200, {}, SRU_V3_REAL))
+        code, out = self.run_cli("record", "R100000002-I000000583552")
         self.assertEqual(code, 0)
-        self.assertIn("岩手県立図書館 | code 0311", out)
-        self.assertIn("facets (whole result set, not one copy)", out)
+        self.assertIn("holdings: 5 entries, 5 distinct libraries", out)
+        self.assertIn("local call no. 510-19イ", out)
+        self.assertIn("other source records (not named holdings): 2", out)
+        self.assertIn("[item rights: PDM]", out)
+
+    def test_only_bib_text(self):
+        self.respond((200, {}, SRU_V3_REAL))
+        code, out = self.run_cli("sru", 'title="x"', "--only-bib")
+        self.assertIn("holdings: not requested", out)
+        self.assertNotIn("holdings: 0", out)
+
+    def test_manifest_raw_text_mode(self):                        # finding 15
+        self.respond((503, {"Retry-After": "600"}, "terminal 503 body"))
+        code, out = self.run_cli("manifest", "969133", "--raw")
+        self.assertEqual(code, 1)
+        self.assertIn("terminal 503 body", out)
+
+    def test_provider_cli(self):                                  # findings 7, 15
+        code, out = self.run_cli("provider", "jstage")
+        self.assertEqual(code, 0)
+        self.assertIn("note (2)", out)
+        code, out = self.run_cli("provider", "unknown", "--json")
+        res = json.loads(out)
+        self.assertEqual((code, res["status"], res["rows"]), (1, "error", []))
+        self.assertIn("error", res)
+        self.assertEqual(self.calls, [])
 
     def test_bad_input_gives_json_error(self):
         code, out = self.run_cli("search", "--idx", "600", "日本", "--json")
-        self.assertEqual(code, 1)
-        self.assertEqual(json.loads(out)["status"], "error")
+        self.assertEqual((code, json.loads(out)["status"]), (1, "error"))
         self.assertEqual(self.calls, [])
 
-    def test_provider_offline(self):
-        code, out = self.run_cli("provider", "R100000136")
-        self.assertEqual(code, 0)
-        self.assertIn("CiNii Research", out)
-        self.assertEqual(self.calls, [])
+
+class ExampleTest(Base):
+    """Run the Python example from SKILL.md against fake answers."""
+
+    def example(self):
+        text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        block = text.split("## Example Code", 1)[1]
+        return re.search(r"```python\n(.*?)```", block, re.S).group(1)
+
+    def run_example(self):
+        code = self.example().replace('sys.path.insert(0, "ndl-search")', "pass")
+        orig = ndl_search.NDLSearch.__init__.__defaults__
+        ndl_search.NDLSearch.__init__.__defaults__ = (0, 30.0, NDLSearch.USER_AGENT, self.clock.sleep,
+                                                      self.clock.now, ndl_search.MAX_RETRIES, ndl_search.WAIT_BUDGET)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                try:
+                    exec(compile(code, "SKILL.md example", "exec"), {"__name__": "example"})
+                    stopped = None
+                except SystemExit as e:
+                    stopped = e.code
+        finally:
+            ndl_search.NDLSearch.__init__.__defaults__ = orig
+        return stopped, out.getvalue()
+
+    def test_stops_after_terminal_429(self):                      # finding 11
+        self.respond((429, {"Retry-After": "120"}, ERROR_429_REAL))
+        stopped, out = self.run_example()
+        self.assertEqual(stopped, 1)
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn("rate_limited", out)
+
+    def test_stops_when_record_fails(self):                       # finding 11
+        self.respond((200, {}, OS_REAL), (503, {"Retry-After": "600"}, "busy"))
+        stopped, out = self.run_example()
+        self.assertEqual((stopped, len(self.calls)), (1, 2))
+
+    def test_full_run(self):
+        self.respond((200, {}, OS_REAL), (200, {}, SRU_V3_REAL), (200, {}, MANIFEST_REAL))
+        stopped, out = self.run_example()
+        self.assertIsNone(stopped)
+        self.assertEqual(len(self.calls), 3)
+        self.assertIn("東京都立中央図書館 1311", out)
+        self.assertIn("manifest: ok 日本儒学年表 232", out)
 
 
 if __name__ == "__main__":

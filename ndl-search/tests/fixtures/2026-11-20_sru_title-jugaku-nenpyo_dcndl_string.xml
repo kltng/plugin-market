@@ -1,0 +1,103 @@
+<searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/">
+  <version>1.2</version>
+  <numberOfRecords>15</numberOfRecords>
+  <nextRecordPosition>2</nextRecordPosition>
+  <extraResponseData>
+    &lt;facets&gt;
+      &lt;lst name="REPOSITORY_NO"&gt;
+        &lt;int name="R100000136"&gt;6&lt;/int&gt;
+        &lt;int name="R100000002"&gt;4&lt;/int&gt;
+        &lt;int name="R100000001"&gt;3&lt;/int&gt;
+        &lt;int name="R100000147"&gt;2&lt;/int&gt;
+      &lt;/lst&gt;
+      &lt;lst name="NDC"&gt;
+        &lt;int name="1"&gt;9&lt;/int&gt;
+        &lt;int name="2"&gt;1&lt;/int&gt;
+      &lt;/lst&gt;
+      &lt;lst name="ISSUED_DATE"&gt;
+        &lt;int name="1919"&gt;3&lt;/int&gt;
+        &lt;int name="1922"&gt;3&lt;/int&gt;
+        &lt;int name="1924"&gt;2&lt;/int&gt;
+        &lt;int name="1940"&gt;2&lt;/int&gt;
+        &lt;int name="1976"&gt;2&lt;/int&gt;
+        &lt;int name="2002"&gt;1&lt;/int&gt;
+        &lt;int name="2011"&gt;1&lt;/int&gt;
+      &lt;/lst&gt;
+      &lt;lst name="LIBRARY"&gt;
+        &lt;int name="国立国会図書館"&gt;4&lt;/int&gt;
+        &lt;int name="東京都立多摩図書館"&gt;3&lt;/int&gt;
+        &lt;int name="群馬県立図書館"&gt;2&lt;/int&gt;
+        &lt;int name="三重県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="京都府立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="和歌山県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="大分県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="大阪府立中央図書館"&gt;1&lt;/int&gt;
+        &lt;int name="宮城県図書館"&gt;1&lt;/int&gt;
+        &lt;int name="山梨県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="岐阜県図書館"&gt;1&lt;/int&gt;
+        &lt;int name="岡山県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="岩手県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="島根県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="広島市立中央図書館"&gt;1&lt;/int&gt;
+        &lt;int name="広島県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="愛知県図書館"&gt;1&lt;/int&gt;
+        &lt;int name="東京都立中央図書館"&gt;1&lt;/int&gt;
+        &lt;int name="石川県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="神奈川県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="福井県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="福岡市総合図書館"&gt;1&lt;/int&gt;
+        &lt;int name="福岡県立図書館"&gt;1&lt;/int&gt;
+        &lt;int name="長崎県立長崎図書館"&gt;1&lt;/int&gt;
+        &lt;int name="青森県立図書館"&gt;1&lt;/int&gt;
+      &lt;/lst&gt;
+    &lt;/facets&gt;
+  </extraResponseData>
+  <records>
+    <record>
+      <recordSchema>info:srw/schema/1/dc-v1.1</recordSchema>
+      <recordPacking>string</recordPacking>
+      <recordData>
+      &lt;rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/" xmlns:foaf="http://xmlns.com/foaf/0.1/" xmlns:owl="http://www.w3.org/2002/07/owl#" &gt;
+          &lt;dcndl:BibAdminResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000136-I1970023484892095916"&gt;
+              &lt;dcterms:description&gt;type : book&lt;/dcterms:description&gt;
+              &lt;dcndl:bibRecordCategory&gt;R100000136&lt;/dcndl:bibRecordCategory&gt;
+              &lt;dcndl:record rdf:resource="https://ndlsearch.ndl.go.jp/books/R100000136-I1970023484892095916#material" /&gt;
+          &lt;/dcndl:BibAdminResource&gt;
+          &lt;dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000136-I1970023484892095916#material"&gt;
+              &lt;dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NIIBibID"&gt;BA76667123&lt;/dcterms:identifier&gt;
+              &lt;dcterms:title&gt;近世儒学年表&lt;/dcterms:title&gt;
+              &lt;dc:title&gt;&lt;rdf:Description&gt;
+              &lt;rdf:value&gt;近世儒学年表&lt;/rdf:value&gt;
+              &lt;dcndl:transcription&gt;キンセイ ジュガク ネンピョウ&lt;/dcndl:transcription&gt;
+          &lt;/rdf:Description&gt;&lt;/dc:title&gt;
+                  &lt;dcterms:creator&gt;&lt;foaf:Agent&gt;
+              &lt;foaf:name&gt;大江, 文城&lt;/foaf:name&gt;
+              &lt;dcndl:transcription&gt;オオエ, フミキ&lt;/dcndl:transcription&gt;
+          &lt;/foaf:Agent&gt;&lt;/dcterms:creator&gt;
+              &lt;dc:creator&gt;[大江文城]&lt;/dc:creator&gt;
+              &lt;dcterms:publisher&gt;&lt;foaf:Agent&gt;
+              &lt;foaf:name&gt;[大江文城]&lt;/foaf:name&gt;
+          &lt;/foaf:Agent&gt;&lt;/dcterms:publisher&gt;
+              &lt;dcndl:publicationPlace rdf:datatype="http://purl.org/dc/terms/ISO3166"&gt;JP&lt;/dcndl:publicationPlace&gt;
+              &lt;dcterms:date&gt;[製作年不明]&lt;/dcterms:date&gt;
+              &lt;dcterms:description&gt;書名は題簽による&lt;/dcterms:description&gt;&lt;dcterms:description&gt;袋綴じ, 和装本, 手稿本, 小口書あり&lt;/dcterms:description&gt;&lt;dcterms:description&gt;印記: 「平安大江氏藏」&lt;/dcterms:description&gt;
+              &lt;dcterms:language rdf:datatype="http://purl.org/dc/terms/ISO639-2"&gt;jpn&lt;/dcterms:language&gt;
+              &lt;dcterms:extent&gt;23.2×16cm&lt;/dcterms:extent&gt;
+              &lt;dcndl:materialType rdf:resource="http://ndl.go.jp/ndltype/Book" rdfs:label="図書"/&gt;
+              &lt;dcterms:audience&gt;一般&lt;/dcterms:audience&gt;
+                  &lt;rdfs:seeAlso rdf:resource="https://cir.nii.ac.jp/crid/1970023484892095916"/&gt;
+              &lt;dcterms:relation rdf:resource="https://ci.nii.ac.jp/ncid/BA76667123#entity"/&gt;
+          &lt;/dcndl:BibResource&gt;
+              &lt;dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000136-I1970023484892095916#material"&gt;
+                  &lt;dcndl:record rdf:resource="https://ndlsearch.ndl.go.jp/books/R100000136-I1970023484892095916#item" /&gt;
+              &lt;/dcndl:BibResource&gt;
+              &lt;dcndl:Item rdf:about="https://ndlsearch.ndl.go.jp/books/R100000136-I1970023484892095916#item"&gt;
+                  &lt;rdfs:seeAlso rdf:resource="https://cir.nii.ac.jp/crid/1970023484892095916"/&gt;
+                  &lt;dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NIIBibID"&gt;BA76667123&lt;/dcterms:identifier&gt;
+              &lt;/dcndl:Item&gt;
+      &lt;/rdf:RDF&gt;
+    </recordData>
+      <recordPosition>1</recordPosition>
+    </record>
+  </records>
+</searchRetrieveResponse>

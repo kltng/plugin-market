@@ -1,0 +1,20 @@
+HTTP/2 429 
+content-type: text/xml;charset=UTF-8
+content-length: 213
+date: Fri, 20 Nov 2026 04:10:59 GMT
+x-track-id: 738210038
+x-content-type-options: nosniff
+x-xss-protection: 1; mode=block
+cache-control: no-cache, no-store, max-age=0, must-revalidate
+pragma: no-cache
+expires: 0
+strict-transport-security: max-age=31536000
+x-frame-options: SAMEORIGIN
+x-cache: Error from cloudfront
+via: 1.1 900d84a44da18268f8180cca52d67b7c.cloudfront.net (CloudFront)
+x-amz-cf-pop: BOS50-P8
+alt-svc: h3=":443"; ma=86400
+x-amz-cf-id: jyXC2TfUvGwAgwpqWbg-JUn-kVe8qgoolnJ_pgnt2H7_botAWftxRw==
+referrer-policy: strict-origin-when-cross-origin
+content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.datadoghq-browser-agent.com https://jpsearch.go.jp; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://jpsearch.go.jp https://cdn.jsdelivr.net; img-src * blob: data:; connect-src 'self' https://browser-intake-datadoghq.com https://*.browser-intake-datadoghq.com https://9v7tjveeei.execute-api.ap-northeast-1.amazonaws.com https://www.google-analytics.com https://jpsearch.go.jp; font-src 'self' https://fonts.gstatic.com https://jpsearch.go.jp https://cdn.jsdelivr.net; form-action 'self' https://warp.ndl.go.jp; media-src 'self' blob: data:; frame-ancestors 'none'; worker-src blob:;
+

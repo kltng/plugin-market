@@ -7,7 +7,58 @@
   "△": "application needed (利用申請が必要)",
   "×": "not offered"
  },
- "note": "Terms are for the metadata only, not for the content (images, full text). A licence shown means no application is needed; follow the licence. Snapshot copied from the NDL page on the date above; the live page wins if they differ.",
+ "note": "Terms are for the metadata only, not for the content (images, full text). A licence shown means no application is needed; follow the licence. A row with notes has extra conditions: read them. Snapshot copied from the NDL page on the date above; the live page wins if they differ.",
+ "footnotes": {
+  "1": {
+   "note": "1",
+   "text": "国立国会図書館が作成し提供する書誌データの二次利用条件クリエイティブ・コモンズ 表示 4.0 国際 パブリックライセンス（CC BY）と互換性がある。詳細は以下のとおり。≫「国立国会図書館ウェブサイトのコンテンツ利用規約」",
+   "links": [
+    "https://creativecommons.org/licenses/by/4.0/legalcode.ja",
+    "https://www.ndl.go.jp/sitepolicy/terms"
+   ],
+   "url": "https://ndlsearch.ndl.go.jp/help/api/provider#cite-1"
+  },
+  "2": {
+   "note": "2",
+   "text": "J-STAGE提供データの抄録（NDLサーチの書誌詳細画面では「要約等」、API（DC-NDL）ではdcterms:abstractとして出力している値）については一律で利用不可。抄録以外のメタデータ項目については、目的に関わらず申請なく利用可能。利用に際しては、ジャパンリンクセンターの情報検索・提供サービスに掲載されている「一般向けデータ提供サービス利用規約 」を確認すること。",
+   "links": [
+    "https://japanlinkcenter.org/top/service/service_data.html"
+   ],
+   "url": "https://ndlsearch.ndl.go.jp/help/api/provider#cite-2"
+  },
+  "3": {
+   "note": "3",
+   "text": "更新作業中のため現在NDLサーチでは検索不能。",
+   "links": [],
+   "url": "https://ndlsearch.ndl.go.jp/help/api/provider#cite-3"
+  },
+  "4": {
+   "note": "4",
+   "text": "デジタルアーカイブシステムADEAC（adeac）のメタデータ二次利用条件メタデータの利用に当たっては「本サービスで提供するメタデータの一部は、デジタルアーカイブシステムADEAC（TRC-ADEAC株式会社が運営）を利用してデータ公開している各機関に由来する。ライセンスはクリエイティブ・コモンズ・ライセンス（表示4.0 国際）である」といった表示を行うことが望ましい。",
+   "links": [],
+   "url": "https://ndlsearch.ndl.go.jp/help/api/provider#cite-4"
+  },
+  "5": {
+   "note": "5",
+   "text": "東京大学学術資産等アーカイブズポータル（u-tokyo）のメタデータ二次利用条件東京大学学術資産等アーカイブズポータルのメタデータの二次利用条件は、個々のメタデータに利用条件が明示されている場合、明示された利用条件が優先される。",
+   "links": [],
+   "url": "https://ndlsearch.ndl.go.jp/help/api/provider#cite-5"
+  },
+  "6": {
+   "note": "6",
+   "text": "出版情報登録センター（JPRO）から提供された、近日中に刊行される図書のメタデータ（近刊情報）を含む紙書籍、電子書籍、オーディオブックのメタデータ。近刊情報については実際に刊行される図書と内容が異なる可能性がある。JPROの各データプロバイダIDが対象とするメタデータは次のとおり。- jpro：JPROから提供されたメタデータ全体- jpro-book：JPROから提供されたメタデータのうち近日中に刊行される図書のメタデータ（近刊情報）を含む紙書籍のメタデータ（jproの部分集合）- jpro-online：JPROから提供されたメタデータのうち電子書籍とオーディオブックのメタデータ（jproの部分集合）- jpro-audiobook：JPROから提供されたメタデータのうちオーディオブックのメタデータ（jpro-onlineの部分集合）- jpro-online-repository：JPROから提供された電子書籍のメタデータのうち一般社団法人デジタル出版者連盟（電書連）が運営するリポジトリ収録資料のメタデータ。「コレクション（個別）」として「リポジトリ収録資料」という文言が含まれる。（jpro-onlineの部分集合）- jpro-online-tts：JPROから提供された電子書籍のメタデータのうち音声読み上げ機能を持つ資料のメタデータ。「デジタル・ファイルの特性」（dcterms:description）として「TTS対応（Text to speech）」という文言が含まれる。（jpro-onlineの部分集合）",
+   "links": [],
+   "url": "https://ndlsearch.ndl.go.jp/help/api/provider#cite-6"
+  },
+  "7": {
+   "note": "7",
+   "text": "神戸大学附属図書館デジタルアーカイブ貴重書・特殊コレクション（u-kobe-s）のメタデータ二次利用条件神戸大学附属図書館デジタルアーカイブ貴重書・特殊コレクションのメタデータの二次利用条件は、メタデータごとに異なっており、CC BYもしくはCC0となっている。メタデータの二次利用条件は先方の「連携コレクション一覧」のページに明示されている。",
+   "links": [
+    "https://lib.kobe-u.ac.jp/da/conditions/"
+   ],
+   "url": "https://ndlsearch.ndl.go.jp/help/api/provider#cite-7"
+  }
+ },
  "providers": [
   {
    "repository_no": "R000000004",
@@ -19,7 +70,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   },
   {
    "repository_no": "R000000004",
@@ -31,7 +85,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   },
   {
    "repository_no": "R000000005",
@@ -43,7 +100,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000007",
@@ -55,7 +113,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000014",
@@ -67,7 +126,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000016",
@@ -79,7 +139,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "○"
-   }
+   },
+   "notes": [
+    "2"
+   ]
   },
   {
    "repository_no": "R000000020",
@@ -91,7 +154,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000025",
@@ -103,7 +167,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000030",
@@ -115,7 +180,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "3"
+   ]
   },
   {
    "repository_no": "R000000032",
@@ -127,7 +195,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000034",
@@ -139,7 +208,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000035",
@@ -151,7 +221,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000038",
@@ -163,7 +234,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000039",
@@ -175,7 +247,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000046",
@@ -187,7 +260,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000047",
@@ -199,7 +273,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "3"
+   ]
   },
   {
    "repository_no": "R000000048",
@@ -211,7 +288,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "3"
+   ]
   },
   {
    "repository_no": "R000000050",
@@ -223,7 +303,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000051",
@@ -235,7 +316,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000054",
@@ -247,7 +329,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000055",
@@ -259,7 +342,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000058",
@@ -271,7 +355,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000059",
@@ -283,7 +368,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000061",
@@ -295,7 +381,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000062",
@@ -307,7 +394,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000185",
@@ -319,7 +407,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000187",
@@ -331,7 +420,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000189",
@@ -343,7 +433,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000190",
@@ -355,7 +446,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000191",
@@ -367,7 +459,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "3"
+   ]
   },
   {
    "repository_no": "R000000193",
@@ -379,7 +474,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000194",
@@ -391,7 +487,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000195",
@@ -403,7 +500,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "3"
+   ]
   },
   {
    "repository_no": "R000000196",
@@ -415,7 +515,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000198",
@@ -427,7 +528,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "3"
+   ]
   },
   {
    "repository_no": "R000000199",
@@ -439,7 +543,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000202",
@@ -451,7 +556,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000204",
@@ -463,7 +569,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000205",
@@ -475,7 +582,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R000000206",
@@ -487,7 +595,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "3"
+   ]
   },
   {
    "repository_no": "R100000002",
@@ -499,7 +610,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   },
   {
    "repository_no": "R100000002",
@@ -511,7 +625,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   },
   {
    "repository_no": "R100000002",
@@ -523,7 +640,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   },
   {
    "repository_no": "R100000002",
@@ -535,7 +655,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   },
   {
    "repository_no": "R100000002",
@@ -547,7 +670,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   },
   {
    "repository_no": "R100000038",
@@ -559,7 +685,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000039",
@@ -571,7 +698,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000039",
@@ -583,7 +711,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   },
   {
    "repository_no": "R100000039",
@@ -595,7 +726,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   },
   {
    "repository_no": "R100000039",
@@ -607,7 +741,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000046",
@@ -619,7 +754,8 @@
    "metadata_terms": {
     "license": "CC BY-NC",
     "license_url": "https://creativecommons.org/licenses/by-nc/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000049",
@@ -631,7 +767,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000073",
@@ -643,7 +780,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   },
   {
    "repository_no": "R100000074",
@@ -655,7 +795,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000075",
@@ -667,7 +808,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "3"
+   ]
   },
   {
    "repository_no": "R100000086",
@@ -679,7 +823,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000087",
@@ -691,7 +836,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000088",
@@ -703,7 +849,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000089",
@@ -715,7 +862,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000090",
@@ -727,7 +875,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000092",
@@ -739,7 +888,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000094",
@@ -751,7 +901,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "4"
+   ]
   },
   {
    "repository_no": "R100000098",
@@ -763,7 +916,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000099",
@@ -775,7 +929,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000100",
@@ -787,7 +942,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000101",
@@ -799,7 +955,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000102",
@@ -811,7 +968,10 @@
    "metadata_terms": {
     "license": "CC BY-SA",
     "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "5"
+   ]
   },
   {
    "repository_no": "R100000103",
@@ -823,7 +983,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000104",
@@ -835,7 +996,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000105",
@@ -847,7 +1009,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000106",
@@ -859,7 +1022,8 @@
    "metadata_terms": {
     "license": "CC BY (政府標準利用規約（第2.0版）準拠)",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000107",
@@ -871,7 +1035,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000108",
@@ -883,7 +1048,8 @@
    "metadata_terms": {
     "license": "CC BY (政府標準利用規約（第2.0版）準拠)",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000109",
@@ -895,7 +1061,8 @@
    "metadata_terms": {
     "license": "CC BY (政府標準利用規約（第2.0版）準拠)",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000110",
@@ -907,7 +1074,8 @@
    "metadata_terms": {
     "license": "CC BY (政府標準利用規約（第2.0版）準拠)",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000111",
@@ -919,7 +1087,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000112",
@@ -931,7 +1100,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000113",
@@ -943,7 +1113,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000114",
@@ -955,7 +1126,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000115",
@@ -967,7 +1139,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000116",
@@ -979,7 +1152,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000118",
@@ -991,7 +1165,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000119",
@@ -1003,7 +1178,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000120",
@@ -1015,7 +1191,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000121",
@@ -1027,7 +1204,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000122",
@@ -1039,7 +1217,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000123",
@@ -1051,7 +1230,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000124",
@@ -1063,7 +1243,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000125",
@@ -1075,7 +1256,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000126",
@@ -1087,7 +1269,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000128",
@@ -1099,7 +1282,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000129",
@@ -1111,7 +1295,8 @@
    "metadata_terms": {
     "license": "CC BY-NC-ND",
     "license_url": "https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000132",
@@ -1123,7 +1308,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000133",
@@ -1135,7 +1321,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000134",
@@ -1147,7 +1334,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000135",
@@ -1159,7 +1347,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000136",
@@ -1171,7 +1360,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000137",
@@ -1183,11 +1373,14 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "6"
+   ]
   },
   {
    "repository_no": "R100000137",
-   "provider": "出版情報登録センター（JPRO）(6)（紙書籍）",
+   "provider": "出版情報登録センター（JPRO）（紙書籍）",
    "institution": "出版情報登録センター",
    "dpid": "jpro-book",
    "search_api": "○",
@@ -1195,7 +1388,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "6"
+   ]
   },
   {
    "repository_no": "R100000137",
@@ -1207,7 +1403,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "6"
+   ]
   },
   {
    "repository_no": "R100000137",
@@ -1219,7 +1418,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "6"
+   ]
   },
   {
    "repository_no": "R100000137",
@@ -1231,7 +1433,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "6"
+   ]
   },
   {
    "repository_no": "R100000137",
@@ -1243,7 +1448,10 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": [
+    "6"
+   ]
   },
   {
    "repository_no": "R100000138",
@@ -1255,7 +1463,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000139",
@@ -1267,7 +1476,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000140",
@@ -1279,7 +1489,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000141",
@@ -1291,7 +1502,8 @@
    "metadata_terms": {
     "noncommercial": "○",
     "commercial": "△"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000142",
@@ -1303,7 +1515,8 @@
    "metadata_terms": {
     "license": "CC BY-NC-ND",
     "license_url": "https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000143",
@@ -1315,7 +1528,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000144",
@@ -1327,7 +1541,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "7"
+   ]
   },
   {
    "repository_no": "R100000145",
@@ -1339,7 +1556,8 @@
    "metadata_terms": {
     "license": "CC BY-NC-SA",
     "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000146",
@@ -1351,7 +1569,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000147",
@@ -1363,7 +1582,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000148",
@@ -1375,7 +1595,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000149",
@@ -1387,7 +1608,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000150",
@@ -1399,7 +1621,8 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": "R100000151",
@@ -1411,7 +1634,8 @@
    "metadata_terms": {
     "license": "CC0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.ja"
-   }
+   },
+   "notes": []
   },
   {
    "repository_no": null,
@@ -1423,7 +1647,10 @@
    "metadata_terms": {
     "license": "CC BY",
     "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
-   }
+   },
+   "notes": [
+    "1"
+   ]
   }
  ]
 }

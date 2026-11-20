@@ -9,9 +9,9 @@ Run from the repository root:
 
     python3 ndl-search/scripts/ndl_search.py search 日本儒學年表
     python3 ndl-search/scripts/ndl_search.py search --title 儒学年表 --publisher 斯文会 --from 1922 --until 1922
-    python3 ndl-search/scripts/ndl_search.py sru 'title="儒学年表" AND from="1900" AND until="1950"'
-    python3 ndl-search/scripts/ndl_search.py record R100000002-I000000572864
-    python3 ndl-search/scripts/ndl_search.py record --jpno 43025433
+    python3 ndl-search/scripts/ndl_search.py sru 'title="儒学年表" AND from="1900" AND until="1950"' --max 2 --only-bib
+    python3 ndl-search/scripts/ndl_search.py record R100000002-I000000583552
+    python3 ndl-search/scripts/ndl_search.py record --jpno 43036177
     python3 ndl-search/scripts/ndl_search.py manifest 969133
     python3 ndl-search/scripts/ndl_search.py provider R100000136
 
@@ -23,13 +23,17 @@ from __future__ import annotations
 
 import argparse
 import email.utils
+import http.client
 import json
+import math
 import re
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.error import HTTPError, URLError
@@ -54,23 +58,94 @@ RDF_RESOURCE = "{%s}resource" % NS["rdf"]
 RDF_DATATYPE = "{%s}datatype" % NS["rdf"]
 RDFS_LABEL = "{%s}label" % NS["rdfs"]
 XSI_TYPE = "{%s}type" % NS["xsi"]
+XML_LANG = "{%s}lang" % NS["xml"]
 
 PROVIDER_TABLE_URL = "https://ndlsearch.ndl.go.jp/help/api/provider"
-TOKEN_RE = re.compile(r"(R\d{9}-I[0-9A-Za-z]+)")
-PID_RE = re.compile(r"(?:dl\.ndl\.go\.jp/(?:pid|info:ndljp/pid)/|info:ndljp/pid/|^)(\d{5,9})(?:$|[/?#])")
+
+# An NDL Search item number: repository number + "-I" + an opaque item ID that can
+# contain "_" (R100000092-I2324_418254, R100000146-I106433_BB00083761).
+TOKEN_FULL = re.compile(r"R\d{9}-I[0-9A-Za-z][0-9A-Za-z_.\-]*")
+PERMALINK_HOST = "ndlsearch.ndl.go.jp"
+DL_HOSTS = ("dl.ndl.go.jp", "www.dl.ndl.go.jp")
+
+# CQL indexes documented in the NDL interface specification (table 3-2).
+CQL_INDEXES = ("anywhere", "title", "creator", "publisher", "digitized_publisher", "ndc", "ndlc",
+               "description", "subject", "isbn", "issn", "jpno", "from", "until", "itemno",
+               "dpid", "mediatype")
+SCHEMAS = ("dcndl_v3", "dcndl")
+NO_RECORD = "Record does not exist"
+
+RETRY_WAITS = (5.0, 15.0, 45.0)   # when the server gives no valid Retry-After
+MAX_RETRIES = 3                   # retries after the first request (429 / 503 only)
+WAIT_BUDGET = 90.0                # total seconds (retry waits + spacing waits) in one call
+MAX_RETRY_AFTER = 10 ** 9         # larger Retry-After values: "too long to wait", time unknown
+NO_HEADER_COOLDOWN = 60.0         # our choice: pause after giving up when NDL sent no Retry-After
+
+# Process-wide state: one lock so that only one request runs at a time in this
+# process (all clients), the time of the last request, and server cooldowns per host.
+_LOCK = threading.RLock()
+_SHARED: dict = {"last": None, "clock": None, "cooldown": {}}
+
+
+def _reset_shared() -> None:
+    """Forget spacing and cooldowns (for tests)."""
+    with _LOCK:
+        _SHARED.update(last=None, clock=None, cooldown={})
 
 
 class _Failure(Exception):
     """A request that did not give a usable answer. `status` is an envelope status."""
 
     def __init__(self, status: str, message: str, http_status: Optional[int] = None,
-                 retry_after: Optional[str] = None, body: Optional[str] = None):
+                 retry_after: Optional[float] = None, retry_at: Optional[str] = None,
+                 body: Optional[str] = None):
         super().__init__(message)
         self.status = status
         self.message = message
         self.http_status = http_status
         self.retry_after = retry_after
+        self.retry_at = retry_at
         self.body = body
+
+
+class _Shape(ValueError):
+    """The answer was readable but not the shape NDL should send."""
+
+
+# ── small helpers ───────────────────────────────────────────────
+
+def parse_retry_after(value: Optional[str], now: Optional[datetime] = None) -> Optional[float]:
+    """Seconds from a Retry-After header: ASCII integer seconds or an HTTP date.
+
+    None if absent or invalid (e.g. '1.5', 'soon'); math.inf if too large to use."""
+    if value is None:
+        return None
+    v = str(value).strip()
+    if not v:
+        return None
+    if v.isascii() and v.isdigit():
+        n = int(v)
+        return math.inf if n > MAX_RETRY_AFTER else float(n)
+    try:
+        when = email.utils.parsedate_to_datetime(v)
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if when is None:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    return max(0.0, (when - now).total_seconds())
+
+
+def _retry_at(wait: Optional[float]) -> str:
+    """ISO time (UTC) when a retry is allowed, or 'unknown' if it cannot be represented."""
+    if wait is None or not math.isfinite(wait):
+        return "unknown"
+    try:
+        return (datetime.now(timezone.utc) + timedelta(seconds=wait)).isoformat(timespec="seconds")
+    except (OverflowError, ValueError):
+        return "unknown"
 
 
 def _txt(el: Optional[ET.Element]) -> Optional[str]:
@@ -78,6 +153,10 @@ def _txt(el: Optional[ET.Element]) -> Optional[str]:
         return None
     s = el.text.strip()
     return s or None
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
 
 
 def _dedupe(seq: list) -> list:
@@ -88,13 +167,52 @@ def _dedupe(seq: list) -> list:
     return out
 
 
-def _token(url_or_token: Optional[str]) -> Optional[str]:
-    m = TOKEN_RE.search(url_or_token or "")
-    return m.group(1) if m else None
+def parse_item_number(value: Optional[str]) -> Optional[str]:
+    """Strict: a complete item number, or an NDL Search /books/ permalink. Else None."""
+    v = (value or "").strip()
+    if not v:
+        return None
+    if TOKEN_FULL.fullmatch(v):
+        return v
+    try:
+        u = urllib.parse.urlsplit(v)
+    except ValueError:
+        return None
+    if u.scheme not in ("http", "https") or u.hostname != PERMALINK_HOST or u.query:
+        return None
+    m = re.fullmatch(r"/books/([^/]+)/?", u.path)
+    if not m or not TOKEN_FULL.fullmatch(m.group(1)):
+        return None
+    return m.group(1)
 
 
-def _pid(value: str) -> Optional[str]:
-    m = PID_RE.search((value or "").strip())
+def _token_in_about(url: Optional[str]) -> Optional[str]:
+    """Item number from an rdf:about / guid inside an NDL answer (keeps the full ID)."""
+    if not url:
+        return None
+    try:
+        u = urllib.parse.urlsplit(url)
+    except ValueError:
+        return None
+    if u.hostname != PERMALINK_HOST:
+        return None
+    m = re.fullmatch(r"/books/([^/]+)/?", u.path)
+    return m.group(1) if m and TOKEN_FULL.fullmatch(m.group(1)) else None
+
+
+def parse_pid(value: Optional[str]) -> Optional[str]:
+    """Strict: digits, 'info:ndljp/pid/<digits>', or https://dl.ndl.go.jp/pid/<digits>. Else None."""
+    v = (value or "").strip()
+    m = re.fullmatch(r"(?:info:ndljp/pid/)?(\d{4,10})", v)
+    if m:
+        return m.group(1)
+    try:
+        u = urllib.parse.urlsplit(v)
+    except ValueError:
+        return None
+    if u.scheme not in ("http", "https") or u.hostname not in DL_HOSTS:
+        return None
+    m = re.fullmatch(r"/(?:[a-z]{2}/)?(?:pid|info:ndljp/pid)/(\d{4,10})/?", u.path)
     return m.group(1) if m else None
 
 
@@ -117,104 +235,133 @@ class NDLSearch:
 
     MAX_POSITION = 500       # NDL: positions after 500 cannot be fetched (OpenSearch and SRU)
     MAX_PER_CALL = 500       # NDL: cnt / maximumRecords at most 500
-    MAX_RETRIES = 3          # retries after the first request, on HTTP 429 / 503 only
-    BACKOFF = (5.0, 15.0, 45.0)
-    WAIT_BUDGET = 90.0       # total seconds we are willing to wait for retries
 
     def __init__(self, min_interval: float = 2.0, timeout: float = 30.0,
                  user_agent: str = USER_AGENT,
                  sleep: Callable[[float], None] = time.sleep,
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.monotonic,
+                 max_retries: int = MAX_RETRIES, wait_budget: float = WAIT_BUDGET):
         # 2 s between requests is OUR choice; NDL publishes no number (help §17-4).
         self.min_interval = min_interval
         self.timeout = timeout
         self.user_agent = user_agent
+        self.max_retries = max_retries
+        self.wait_budget = wait_budget
         self._sleep = sleep
         self._clock = clock
-        self._last = 0.0
         self._providers: Optional[dict] = None
 
     # ── HTTP ────────────────────────────────────────────────────
 
-    def _wait_turn(self) -> None:
-        gap = self._clock() - self._last
-        if self._last and gap < self.min_interval:
-            self._sleep(self.min_interval - gap)
-        self._last = self._clock()
+    def _throttle(self) -> float:
+        """Keep min_interval between requests of all clients in this process. Returns seconds slept."""
+        slept = 0.0
+        if _SHARED["clock"] == self._clock and _SHARED["last"] is not None:
+            gap = self._clock() - _SHARED["last"]
+            if 0 <= gap < self.min_interval:
+                slept = self.min_interval - gap
+                self._sleep(slept)
+        _SHARED["last"] = self._clock()
+        _SHARED["clock"] = self._clock
+        return slept
 
-    def _parse_retry_after(self, value: Optional[str]) -> Optional[float]:
-        """Seconds to wait, from a Retry-After header (seconds or HTTP date). None if invalid."""
-        if value is None:
-            return None
-        value = value.strip()
-        if re.fullmatch(r"\d+(\.\d+)?", value):
-            return float(value)
-        try:
-            when = email.utils.parsedate_to_datetime(value)
-        except (TypeError, ValueError, IndexError):
-            return None
-        if when is None:
-            return None
-        return max(0.0, when.timestamp() - self._clock())
-
-    def _send(self, url: str) -> tuple[int, dict, str]:
-        """One HTTP GET. Returns (status, headers, body text). Never raises HTTPError."""
-        self._wait_turn()
+    def _http_get(self, url: str) -> tuple:
+        """One GET, whole body read. (status, headers, body bytes, truncated?). Never raises HTTPError."""
         req = urllib.request.Request(url, headers={"User-Agent": self.user_agent,
                                                    "Accept": "application/xml, application/json;q=0.9, */*;q=0.5"})
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 status = getattr(resp, "status", None) or resp.getcode() or 200
                 headers = {k.lower(): v for k, v in (resp.headers.items() if resp.headers else [])}
-                body = resp.read()
+                try:
+                    return status, headers, resp.read(), False
+                except http.client.IncompleteRead as e:
+                    return status, headers, e.partial or b"", True
         except HTTPError as e:
-            status = e.code
             headers = {k.lower(): v for k, v in (e.headers.items() if e.headers else [])}
+            truncated = False
             try:
                 body = e.read() or b""
+            except http.client.IncompleteRead as ie:
+                body, truncated = ie.partial or b"", True
             except Exception:  # noqa: BLE001 - some HTTPError objects have no body
                 body = b""
             finally:
                 e.close()
-        except (URLError, TimeoutError, OSError) as e:
-            reason = getattr(e, "reason", e)
-            raise _Failure("error", f"network error: {reason}") from e
-        return status, headers, body.decode("utf-8", errors="replace")
+            return e.code, headers, body, truncated
 
-    def _fetch(self, url: str) -> tuple[int, dict, str]:
-        """GET with the retry policy. Returns a usable (status, headers, body) or raises _Failure."""
-        waited = 0.0
-        for attempt in range(self.MAX_RETRIES + 1):
-            status, headers, body = self._send(url)
-            if status not in (429, 503):
-                break
-            what = ("rate_limited", "NDL's concurrent-access limit (HTTP 429)") if status == 429 \
-                else ("unavailable", "service unavailable (HTTP 503)")
-            ra = self._parse_retry_after(headers.get("retry-after"))
-            wait = ra if ra is not None else self.BACKOFF[min(attempt, len(self.BACKOFF) - 1)]
-            if attempt == self.MAX_RETRIES or waited + wait > self.WAIT_BUDGET:
-                when = None
-                if ra is not None:
-                    when = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(self._clock() + ra))
-                msg = f"{what[1]}; gave up after {attempt + 1} request(s). Wait and try again"
-                msg += f" after {when}." if when else " in a few minutes."
-                raise _Failure(what[0], msg, http_status=status, retry_after=when, body=body)
-            self._sleep(wait)
-            waited += wait
-        if status == 202 or headers.get("x-amzn-waf-action"):
-            if headers.get("x-amzn-waf-action"):
-                raise _Failure("unavailable", "the site's web firewall asked for a browser challenge "
-                               f"(HTTP {status}, x-amzn-waf-action: {headers['x-amzn-waf-action']}); "
-                               "no data was sent", http_status=status, body=body)
-            if not body.strip():
-                raise _Failure("unavailable", f"empty response (HTTP {status}); cause unknown",
-                               http_status=status, body=body)
+    def _cooldown_left(self, host: str) -> Optional[tuple]:
+        cd = _SHARED["cooldown"].get(host)
+        if not cd or cd["clock"] != self._clock:
+            return None
+        left = cd["until"] - self._clock()
+        if left <= 0:
+            _SHARED["cooldown"].pop(host, None)
+            return None
+        return left, cd["status"]
+
+    def _fetch(self, url: str) -> str:
+        """GET with the process lock, spacing, cooldown and the 429/503 retry policy.
+
+        Returns the body text, or raises _Failure."""
+        host = urllib.parse.urlsplit(url).hostname or ""
+        waited, retries = 0.0, 0
+        while True:
+            with _LOCK:
+                cd = self._cooldown_left(host)
+                if cd:
+                    left, st = cd
+                    raise _Failure(st, f"{host} asked us to wait (earlier HTTP "
+                                   f"{'429' if st == 'rate_limited' else '503'}); about {int(left) + 1} s left. "
+                                   "No request was sent.", retry_after=left, retry_at=_retry_at(left))
+                waited += self._throttle()
+                try:
+                    status, headers, raw, truncated = self._http_get(url)
+                except (URLError, TimeoutError, OSError, http.client.HTTPException) as e:
+                    reason = getattr(e, "reason", e)
+                    raise _Failure("error", f"network error: {type(e).__name__}: {reason}") from e
+            body = raw.decode("utf-8", errors="replace")
+            if truncated:
+                raise _Failure("error", f"truncated response (HTTP {status}): the connection closed after "
+                               f"{len(raw)} bytes", http_status=status, body=body)
+            if status in (429, 503):
+                ra = parse_retry_after(headers.get("retry-after"))
+                wait = ra if ra is not None else RETRY_WAITS[min(retries, len(RETRY_WAITS) - 1)]
+                step = max(wait, self.min_interval)   # spacing is part of the wait, not on top of it
+                if retries >= self.max_retries or not math.isfinite(step) or waited + step > self.wait_budget:
+                    st = "rate_limited" if status == 429 else "unavailable"
+                    retry_after = wait if (ra is not None and math.isfinite(wait)) else None
+                    retry_at = _retry_at(retry_after) if retry_after is not None else "unknown"
+                    cool = retry_after if retry_after is not None else NO_HEADER_COOLDOWN
+                    if cool:
+                        _SHARED["cooldown"][host] = {"until": self._clock() + cool, "status": st,
+                                                     "clock": self._clock}
+                    what = "NDL's concurrent-access limit (HTTP 429)" if status == 429 \
+                        else "service unavailable (HTTP 503)"
+                    if retry_after is not None:
+                        when = f"after about {int(math.ceil(retry_after))} s (at {retry_at})"
+                    elif ra is not None:
+                        when = "after a very long time the server asked for (time unknown)"
+                    else:
+                        when = "in a few minutes (the server gave no Retry-After)"
+                    raise _Failure(st, f"{what}; gave up after {retries + 1} request(s). Wait and try again "
+                                   f"{when}.", http_status=status, retry_after=retry_after,
+                                   retry_at=retry_at, body=body)
+                self._sleep(step)
+                waited += step
+                retries += 1
+                continue
+            break
+        if headers.get("x-amzn-waf-action"):
+            raise _Failure("unavailable", "the site's web firewall asked for a browser challenge "
+                           f"(HTTP {status}, x-amzn-waf-action: {headers['x-amzn-waf-action']}); "
+                           "no data was sent", http_status=status, body=body)
         if status >= 400:
             raise _Failure("error", f"HTTP {status}: {body.strip()[:200]}", http_status=status, body=body)
         if not body.strip():
             raise _Failure("unavailable", f"empty response (HTTP {status}, no body); cause unknown",
                            http_status=status, body=body)
-        return status, headers, body
+        return body
 
     @staticmethod
     def _url(base: str, params: dict) -> str:
@@ -223,74 +370,97 @@ class NDLSearch:
         return base + "?" + urllib.parse.urlencode(clean)
 
     @staticmethod
-    def _envelope(url: str, status: str = "ok") -> dict:
-        return {"status": status, "total": None, "start": None, "count": 0, "items": [],
+    def _envelope(url: str, start: Optional[int] = None) -> dict:
+        return {"status": "ok", "total": None, "start": start, "count": 0, "items": [],
                 "next_start": None, "request_url": url}
 
-    def _fail(self, env: dict, f: _Failure, raw: bool) -> dict:
+    @staticmethod
+    def _fail(env: dict, f: _Failure, raw: bool) -> dict:
         env["status"] = f.status
         env["error"] = f.message
         if f.http_status is not None:
             env["http_status"] = f.http_status
-        if f.retry_after:
+        if f.status in ("rate_limited", "unavailable") and (f.retry_after is not None or f.retry_at):
             env["retry_after"] = f.retry_after
+            env["retry_at"] = f.retry_at or "unknown"
         if raw and f.body is not None:
             env["raw"] = f.body
         return env
 
     # ── Providers (offline table) ───────────────────────────────
 
-    def provider(self, code: Optional[str], rights_uri: Optional[str] = None,
-                 rights_label: Optional[str] = None, provenance: Optional[str] = None,
-                 source: str = "") -> dict:
-        """Who supplied a record, and the metadata terms, from its repository number.
-
-        `code` is a repository number such as 'R100000002' (from dcndl:bibRecordCategory or
-        the item number in the permalink). Uses the NDL provider table snapshot. Facets and
-        dpid filters never decide the provider of one record."""
+    def _table(self) -> dict:
         if self._providers is None:
             self._providers = load_providers()
-        rows = [r for r in self._providers["providers"] if code and r["repository_no"] == code]
-        out: dict[str, Any] = {"repository_no": code, "from": source or None,
-                               "name": provenance, "institution": None,
-                               "ndl_made": None, "metadata_terms": None,
-                               "record_rights": None, "candidates": rows,
-                               "table": PROVIDER_TABLE_URL,
-                               "table_checked": self._providers.get("checked")}
-        if rights_uri:
-            out["record_rights"] = {"uri": rights_uri, "label": rights_label}
-        if not rows:
-            out["metadata_terms"] = ("unknown: this repository number is not in NDL's API provider "
-                                     f"table (snapshot {self._providers.get('checked')}); see the provider table")
-            return out
-        names = _dedupe([r["provider"] for r in rows])
-        insts = _dedupe([r["institution"] for r in rows])
-        terms = _dedupe([json.dumps(r["metadata_terms"], ensure_ascii=False, sort_keys=True) for r in rows])
-        out["candidates"] = [{"provider": r["provider"], "dpid": r["dpid"],
-                              "metadata_terms": self._terms_text(r["metadata_terms"])} for r in rows]
-        # One repository number can cover several providers (R100000002 has five).
-        out["name"] = provenance or (names[0] if len(names) == 1 else None)
-        out["institution"] = insts[0] if len(insts) == 1 else " / ".join(insts)
-        out["ndl_made"] = insts == ["国立国会図書館"]
-        if len(terms) == 1:
-            out["metadata_terms"] = self._terms_text(rows[0]["metadata_terms"])
-        else:
-            out["metadata_terms"] = ("depends on the data provider: this repository number has "
-                                     f"{len(rows)} providers with different terms; see candidates")
-        return out
+        return self._providers
 
-    def _terms_text(self, t: dict) -> str:
-        legend = (self._providers or {}).get("legend", {})
+    def _notes(self, nums: list) -> list:
+        fn = self._table().get("footnotes", {})
+        return [fn[n] for n in nums if n in fn]
+
+    def terms_text(self, t: dict) -> str:
+        legend = self._table().get("legend", {})
         if "license" in t:
             return f"{t['license']} ({t.get('license_url')})" if t.get("license_url") else t["license"]
         nc, c = t.get("noncommercial", "?"), t.get("commercial", "?")
-        return (f"non-commercial: {nc} {legend.get(nc, '')}; commercial: {c} {legend.get(c, '')}").strip()
+        return f"non-commercial: {nc} {legend.get(nc, '')}; commercial: {c} {legend.get(c, '')}".strip()
+
+    def _row_terms(self, r: dict) -> dict:
+        return {"text": self.terms_text(r["metadata_terms"]), "notes": self._notes(r.get("notes", []))}
+
+    def provider(self, code: Optional[str], rights_uri: Optional[str] = None,
+                 rights_label: Optional[str] = None, provenance: Optional[str] = None,
+                 evidence: Optional[str] = None) -> dict:
+        """Who supplied a record, and its metadata terms, from its repository number.
+
+        Effective terms, in this order: the record's own rights URI > the provider-table
+        row (with its footnotes) > "candidates differ, see provider table" > unknown.
+        Facets and dpid filters never decide the provider of one record."""
+        tbl = self._table()
+        rows = [r for r in tbl["providers"] if code and r["repository_no"] == code]
+        out: dict[str, Any] = {
+            "repository_no": code, "evidence": evidence, "provenance_name": provenance,
+            "name": None, "institution": None, "ndl_made": None,
+            "record_rights": {"uri": rights_uri, "label": rights_label} if rights_uri else None,
+            "table_terms": None, "candidates": [], "effective_terms": None,
+            "table": PROVIDER_TABLE_URL, "table_checked": tbl.get("checked")}
+        out["candidates"] = [{"provider": r["provider"], "institution": r["institution"], "dpid": r["dpid"],
+                              **self._row_terms(r)} for r in rows]
+        names = _dedupe([r["provider"] for r in rows])
+        insts = _dedupe([r["institution"] for r in rows])
+        if rows:
+            out["name"] = names[0] if len(names) == 1 else None
+            out["institution"] = insts[0] if len(insts) == 1 else None
+            out["ndl_made"] = insts == ["国立国会図書館"]
+        if provenance and not out["name"]:
+            out["name"] = provenance
+        # One table answer when every row for this number has the same terms and notes.
+        distinct = _dedupe([json.dumps(self._row_terms(r), ensure_ascii=False, sort_keys=True) for r in rows])
+        if len(distinct) == 1:
+            out["table_terms"] = json.loads(distinct[0])
+        if rights_uri:
+            out["effective_terms"] = {"basis": "record_rights",
+                                      "text": f"{rights_label} ({rights_uri})" if rights_label else rights_uri,
+                                      "notes": out["table_terms"]["notes"] if out["table_terms"] else []}
+        elif out["table_terms"]:
+            out["effective_terms"] = {"basis": "provider_table", **out["table_terms"]}
+            if out["table_terms"]["notes"]:
+                out["effective_terms"]["text"] += " — see the provider-table note(s)"
+        elif rows:
+            out["effective_terms"] = {"basis": "candidates", "notes": [],
+                                      "text": f"depends on the data provider: {len(rows)} providers share this "
+                                              "repository number with different terms; see candidates and "
+                                              f"the provider table {PROVIDER_TABLE_URL}"}
+        else:
+            out["effective_terms"] = {"basis": "unknown", "notes": [],
+                                      "text": "unknown: this repository number is not in NDL's API provider "
+                                              f"table (snapshot {tbl.get('checked')}); see {PROVIDER_TABLE_URL}"}
+        return out
 
     def find_provider(self, key: str) -> list[dict]:
-        """Rows of the provider table matching a repository number or a dpid."""
-        if self._providers is None:
-            self._providers = load_providers()
-        return [r for r in self._providers["providers"] if key in (r["repository_no"], r["dpid"])]
+        """Rows of the provider table matching a repository number or a dpid (with notes)."""
+        rows = [r for r in self._table()["providers"] if key and key in (r["repository_no"], r["dpid"])]
+        return [dict(r, note_texts=self._notes(r.get("notes", []))) for r in rows]
 
     # ── OpenSearch ──────────────────────────────────────────────
 
@@ -304,21 +474,23 @@ class NDLSearch:
         """Search with OpenSearch (RSS). Several words in one field = AND; fields are ANDed.
 
         `idx` is 1-based. NDL serves positions 1-500 only; `cnt` is at most 500."""
-        if not [v for v in (any, title, creator, publisher, isbn, ndc,
-                            digitized_publisher, from_, until, mediatype) if v]:
-            raise ValueError("Give at least one search field (any, title, creator, publisher, isbn, ndc, ...). "
-                             "NDL does not allow a search by dpid alone.")
+        vals = {"any": any, "title": title, "creator": creator, "publisher": publisher,
+                "digitized_publisher": digitized_publisher, "isbn": isbn, "ndc": ndc,
+                "from": from_, "until": until, "dpid": dpid, "mediatype": mediatype}
+        vals = {k: (str(v).strip() if v is not None else None) for k, v in vals.items()}
+        if not [v for k, v in vals.items() if v and k != "dpid"]:
+            raise ValueError("Give at least one non-blank search field (any, title, creator, publisher, "
+                             "isbn, ndc, ...). NDL does not allow a search by dpid alone.")
+        for k in ("from", "until"):
+            if vals[k] and not re.fullmatch(r"\d{4}(-\d{2}(-\d{2})?)?", vals[k]):
+                raise ValueError(f"{k} must be YYYY, YYYY-MM or YYYY-MM-DD")
         idx, cnt, note = self._window(idx, cnt)
-        params = {"any": any, "title": title, "creator": creator, "publisher": publisher,
-                  "digitized_publisher": digitized_publisher, "isbn": isbn, "ndc": ndc,
-                  "from": from_, "until": until, "dpid": dpid, "mediatype": mediatype,
-                  "idx": idx, "cnt": cnt}
-        url = self._url(self.OPENSEARCH_URL, params)
-        env = self._envelope(url)
+        url = self._url(self.OPENSEARCH_URL, {**vals, "idx": idx, "cnt": cnt})
+        env = self._envelope(url, idx)
         if note:
             env["note"] = note
         try:
-            _, _, body = self._fetch(url)
+            body = self._fetch(url)
         except _Failure as f:
             return self._fail(env, f, raw)
         if raw:
@@ -326,7 +498,8 @@ class NDLSearch:
         try:
             self._parse_opensearch(body, env)
         except (ET.ParseError, ValueError) as e:
-            env.update(status="error", error=f"could not read NDL's answer as OpenSearch RSS: {e}")
+            env.update(status="error", error=f"unexpected answer from NDL OpenSearch: {e}",
+                       total=None, count=0, items=[], next_start=None)
         return env
 
     def _window(self, start: int, count: int) -> tuple[int, int, Optional[str]]:
@@ -348,13 +521,21 @@ class NDLSearch:
     def _parse_opensearch(self, body: str, env: dict) -> None:
         root = ET.fromstring(body)
         if root.tag == "error":
-            raise ValueError(f"NDL error {root.findtext('code')}: {root.findtext('message')}")
+            raise _Shape(f"NDL error {root.findtext('code')}: {root.findtext('message')}")
+        if root.tag != "rss":
+            raise _Shape(f"expected RSS, got <{_local(root.tag)}>")
         channel = root.find("channel")
         if channel is None:
-            raise ValueError("no <channel> in the answer")
-        total = int(channel.findtext("openSearch:totalResults", default="0", namespaces=NS) or 0)
-        start = int(channel.findtext("openSearch:startIndex", default="1", namespaces=NS) or 1)
+            raise _Shape("no <channel> in the answer")
+        tot = channel.findtext("openSearch:totalResults", namespaces=NS)
+        if tot is None or not tot.strip().isdigit():
+            raise _Shape("no openSearch:totalResults in the answer")
+        total = int(tot.strip())
+        st = channel.findtext("openSearch:startIndex", namespaces=NS)
+        start = int(st) if st and st.strip().isdigit() else env.get("start") or 1
         items = [self._os_item(it) for it in channel.findall("item")]
+        if total > 0 and not items and start <= min(total, self.MAX_POSITION):
+            raise _Shape(f"totalResults is {total} but the answer has no items")
         env.update(total=total, start=start, count=len(items), items=items)
         env["status"] = "zero" if total == 0 else "ok"
         env["next_start"] = self._next(start, len(items), total)
@@ -367,36 +548,32 @@ class NDLSearch:
 
     def _os_item(self, it: ET.Element) -> dict:
         link = _txt(it.find("link")) or _txt(it.find("guid"))
-        token = _token(link)
-        identifiers = []
+        token = _token_in_about(link)
+        identifiers = [{"type": "NDLSearchItemNo", "value": token}] if token else []
         for el in it.findall("dc:identifier", NS):
             t = (el.get(XSI_TYPE) or "").split(":")[-1] or "identifier"
             if _txt(el):
                 identifiers.append({"type": t, "value": _txt(el)})
         for el in it.findall("dc:subject", NS):
             t = (el.get(XSI_TYPE) or "").split(":")[-1]
-            if t in ("NDC", "NDC9", "NDC10", "NDC8", "NDLC") and _txt(el):
+            if t.startswith(("NDC", "NDLC")) and _txt(el):
                 identifiers.append({"type": t, "value": _txt(el)})
-        links = []
-        if link:
-            links.append({"role": "permalink", "url": link})
+        links = [{"role": "permalink", "url": link}] if link else []
         digital = []
         for el in it.findall("rdfs:seeAlso", NS):
             url = el.get(RDF_RESOURCE)
             if not url or url == link:
                 continue
-            pid = _pid(url) if "dl.ndl.go.jp" in url else None
+            pid = parse_pid(url)
             if pid:
                 links.append({"role": "viewer", "url": url})
                 digital.append(self._digital(pid))
-            elif "ndlsearch.ndl.go.jp/books/" in url:
+            elif _token_in_about(url):
                 links.append({"role": "permalink", "url": url})
             else:
                 # A record at a partner system or a library catalogue. OpenSearch does
                 # not say which library a link belongs to; use `record` for that.
                 links.append({"role": "source_record", "url": url})
-        if token:
-            identifiers.insert(0, {"type": "NDLSearchItemNo", "value": token})
         dates = [_txt(e) for e in it.findall("dc:date", NS)] + [_txt(e) for e in it.findall("dcterms:issued", NS)]
         dates = [d for d in dates if d]
         code = token.split("-")[0] if token else None
@@ -411,11 +588,12 @@ class NDLSearch:
             "issued": _txt(it.find("dcterms:issued", NS)),
             "extent": _txt(it.find("dc:extent", NS)),
             "categories": [t for t in (_txt(e) for e in it.findall("category")) if t],
-            "identifiers": identifiers,
+            "identifiers": _dedupe(identifiers),
             "links": _dedupe(links),
             "digital_copies": digital,
-            "provider": self.provider(code, source="item number in the permalink") if code else None,
-            "holdings": None,   # not in OpenSearch; use record() / SRU
+            "provider": self.provider(code, evidence="item number in the permalink") if code else None,
+            "holdings": None,         # OpenSearch has no holdings; use record() / SRU
+            "source_records": None,
             "status": "ok",
         }
 
@@ -431,16 +609,17 @@ class NDLSearch:
     def cql(**fields: Any) -> str:
         """Build a CQL query: cql(title='儒学年表', from_='1900', until='1950').
 
-        Every value is quoted; fields are joined with AND. Index names follow NDL:
-        anywhere, title, creator, publisher, digitized_publisher, ndc, ndlc, description,
-        subject, isbn, issn, jpno, from, until, itemno, dpid, mediatype."""
+        Only NDL's documented indexes are allowed (see CQL_INDEXES). Values are quoted
+        and escaped; NDL's own examples put spaces around '='. Fields are joined with AND."""
         parts = []
         for k, v in fields.items():
-            if v is None or v == "":
+            if v is None or str(v).strip() == "":
                 continue
             k = k.rstrip("_")
-            v = str(v).replace("\\", "\\\\").replace('"', '\\"')
-            parts.append(f'{k}="{v}"')
+            if k not in CQL_INDEXES:
+                raise ValueError(f"unknown CQL index {k!r}; use one of: {', '.join(CQL_INDEXES)}")
+            v = str(v).strip().replace("\\", "\\\\").replace('"', '\\"')
+            parts.append(f'{k} = "{v}"')
         if not parts:
             raise ValueError("Give at least one field")
         return " AND ".join(parts)
@@ -449,75 +628,104 @@ class NDLSearch:
             only_bib: bool = False, raw: bool = False) -> dict:
         """SRU searchRetrieve with a CQL query. Full DC-NDL records with holdings and facets.
 
-        schema: 'dcndl_v3' (default; adds the provider name and a rights URI), 'dcndl' or 'dc'.
-        only_bib=True drops item (holding) data. start is 1-based; positions > 500 cannot be fetched."""
-        if schema not in ("dcndl_v3", "dcndl", "dc"):
-            raise ValueError("schema must be dcndl_v3, dcndl or dc")
+        schema: 'dcndl_v3' (default; adds the provider name and a rights URI) or 'dcndl'.
+        only_bib=True asks NDL to leave out item (holding) data: holdings are then None.
+        start is 1-based; positions > 500 cannot be fetched."""
+        if schema not in SCHEMAS:
+            raise ValueError(f"schema must be one of {', '.join(SCHEMAS)}")
+        query = (query or "").strip()
+        if not query:
+            raise ValueError("Give a CQL query, e.g. title=\"儒学年表\"")
         start, maximum, note = self._window(start, maximum)
         params = {"operation": "searchRetrieve", "version": "1.2", "query": query,
                   "startRecord": start, "maximumRecords": maximum,
                   "recordSchema": schema, "recordPacking": "xml",
                   "onlyBib": "true" if only_bib else None}
         url = self._url(self.SRU_URL, params)
-        env = self._envelope(url)
+        env = self._envelope(url, start)
         env["query"] = query
         if note:
             env["note"] = note
         try:
-            _, _, body = self._fetch(url)
+            body = self._fetch(url)
         except _Failure as f:
             return self._fail(env, f, raw)
         if raw:
             env["raw"] = body
         try:
-            self._parse_sru(body, env, start)
+            self._parse_sru(body, env, start, only_bib)
         except (ET.ParseError, ValueError) as e:
-            env.update(status="error", error=f"could not read NDL's SRU answer: {e}")
+            env.update(status="error", error=f"unexpected answer from NDL SRU: {e}",
+                       total=None, count=0, items=[], next_start=None)
+            env.pop("facets", None)
         return env
 
-    def _parse_sru(self, body: str, env: dict, start: int) -> None:
+    @staticmethod
+    def _fragment(el: Optional[ET.Element]) -> Optional[ET.Element]:
+        """The XML inside an element: a child element (packing=xml) or escaped text (packing=string)."""
+        if el is None:
+            return None
+        kids = list(el)
+        if kids:
+            return kids[0]
+        text = (el.text or "").strip()
+        if text.startswith("<"):
+            return ET.fromstring(text)
+        return None
+
+    def _parse_sru(self, body: str, env: dict, start: int, only_bib: bool = False) -> None:
         root = ET.fromstring(body)
         if root.tag == "error":
-            raise ValueError(f"NDL error {root.findtext('code')}: {root.findtext('message')}")
-        diags = [(_txt(d.find("diag:message", NS)) or _txt(d.find("diag:details", NS)) or "")
+            raise _Shape(f"NDL error {root.findtext('code')}: {root.findtext('message')}")
+        if root.tag != "{%s}searchRetrieveResponse" % NS["srw"]:
+            raise _Shape(f"expected an SRU searchRetrieveResponse, got <{_local(root.tag)}>")
+        diags = [(_txt(d.find("diag:message", NS)) or _txt(d.find("diag:details", NS)) or "?")
                  for d in root.iter("{%s}diagnostic" % NS["diag"])]
+        records = root.findall("srw:records/srw:record", NS)
         total_txt = root.findtext("srw:numberOfRecords", namespaces=NS)
         total = int(total_txt) if total_txt and total_txt.strip().isdigit() else None
-        if diags and not (total == 0 or any("does not exist" in d for d in diags)):
+        if diags:
+            if all(d == NO_RECORD for d in diags) and not records and total in (None, 0):
+                env.update(status="zero", total=0, count=0, items=[], next_start=None, facets={})
+                env["facets_note"] = "Facets count the whole result set; they do not say who holds one record."
+                return
             env.update(status="error", error="SRU diagnostic: " + "; ".join(diags), total=total)
             return
+        if total is None:
+            raise _Shape("no numberOfRecords in the answer")
         facets: dict[str, dict] = {}
-        for lst in root.iter("{%s}lst" % NS["srw"]):
-            vals = {i.get("name"): int(i.text) for i in lst.findall("srw:int", NS)
-                    if i.text and i.text.strip().isdigit()}
-            facets[lst.get("name")] = vals
+        frag = self._fragment(root.find("srw:extraResponseData", NS))
+        if frag is not None:
+            for lst in frag.iter():
+                if _local(lst.tag) != "lst":
+                    continue
+                facets[lst.get("name")] = {i.get("name"): int(i.text) for i in lst
+                                           if _local(i.tag) == "int" and i.text and i.text.strip().isdigit()}
         items = []
-        for rec in root.findall("srw:records/srw:record", NS):
-            data = rec.find("srw:recordData", NS)
-            if data is None:
-                continue
-            rdf = data.find("rdf:RDF", NS)
-            if rdf is None and data.text and data.text.strip().startswith("<"):
-                rdf = ET.fromstring(data.text.strip())       # recordPacking=string
-            if rdf is None:
-                continue
-            item = self._dcndl_item(rdf)
+        for rec in records:
+            rdf = self._fragment(rec.find("srw:recordData", NS))
+            if rdf is None or rdf.tag != "{%s}RDF" % NS["rdf"] or rdf.find("dcndl:BibResource", NS) is None:
+                schema = rec.findtext("srw:recordSchema", namespaces=NS)
+                raise _Shape(f"unrecognised record shape (recordSchema {schema}); expected DC-NDL rdf:RDF "
+                             "with dcndl:BibResource")
+            item = self._dcndl_item(rdf, only_bib)
             pos = rec.findtext("srw:recordPosition", namespaces=NS)
             item["position"] = int(pos) if pos and pos.strip().isdigit() else None
             items.append(item)
+        if total > 0 and not items and start <= min(total, self.MAX_POSITION):
+            raise _Shape(f"numberOfRecords is {total} but the answer has no records")
         nxt_txt = root.findtext("srw:nextRecordPosition", namespaces=NS)
         nxt = int(nxt_txt) if nxt_txt and nxt_txt.strip().isdigit() else 0
-        if total is None and diags:
-            total = 0
         env.update(total=total, start=start, count=len(items), items=items, facets=facets)
         env["facets_note"] = "Facets count the whole result set; they do not say who holds one record."
         env["status"] = "zero" if total == 0 else "ok"
-        env["next_start"] = nxt if 0 < nxt <= self.MAX_POSITION else None
+        env["next_start"] = nxt if start < nxt <= self.MAX_POSITION else None
 
-    def _dcndl_item(self, rdf: ET.Element) -> dict:
+    def _dcndl_item(self, rdf: ET.Element, only_bib: bool = False) -> dict:
         admin = rdf.find("dcndl:BibAdminResource", NS)
         bibs = rdf.findall("dcndl:BibResource", NS)     # dcndl (v2) splits it in two
-        token = _token(admin.get(RDF_ABOUT) if admin is not None else (bibs[0].get(RDF_ABOUT) if bibs else ""))
+        about = admin.get(RDF_ABOUT) if admin is not None else (bibs[0].get(RDF_ABOUT) if bibs else "")
+        token = _token_in_about(about)
 
         def all_(path: str) -> list[ET.Element]:
             out: list[ET.Element] = []
@@ -544,10 +752,7 @@ class NDLSearch:
         if not creators:
             creators = texts("dc:creator")
         identifiers = [{"type": "NDLSearchItemNo", "value": token}] if token else []
-        for el in all_("dcterms:identifier"):
-            t = (el.get(RDF_DATATYPE) or "").rsplit("/", 1)[-1] or "identifier"
-            if _txt(el):
-                identifiers.append({"type": t, "value": _txt(el)})
+        identifiers += self._typed_ids(all_("dcterms:identifier"))
         for el in all_("dc:subject"):
             t = (el.get(RDF_DATATYPE) or "").rsplit("/", 1)[-1]
             if t.startswith(("NDC", "NDLC")) and _txt(el):
@@ -561,24 +766,33 @@ class NDLSearch:
             if el.get(RDF_RESOURCE):
                 links.append({"role": "source_record", "url": el.get(RDF_RESOURCE)})
         # provider of THIS record: bibRecordCategory (+ v3 provenance and rights)
-        code, prov_name, rights_uri, rights_label = None, None, None, None
+        code, evidence, rights_uri, rights_label = None, None, None, None
+        prov_name = None
         if admin is not None:
             code = _txt(admin.find("dcndl:bibRecordCategory", NS))
+            if code:
+                evidence = "dcndl:bibRecordCategory"
+            names = []
             for p in admin.findall("dcterms:provenance/rdf:Description", NS):
                 for n in p.findall("foaf:name", NS):
-                    if _txt(n) and (n.get("{%s}lang" % NS["xml"]) in (None, "ja")):
-                        prov_name = prov_name or _txt(n)
+                    if _txt(n):
+                        names.append((n.get(XML_LANG), _txt(n)))
+            prov_name = next((t for lang, t in names if lang in (None, "ja")), None) or \
+                next((t for _, t in names), None)
             r = admin.find("dcndl:rights", NS)
-            if r is not None:
+            if r is not None and r.get(RDF_RESOURCE):
                 rights_uri, rights_label = r.get(RDF_RESOURCE), r.get(RDFS_LABEL)
         if not code and token:
-            code = token.split("-")[0]
-        holdings, digital = [], []
-        for it in rdf.findall("dcndl:Item", NS):
-            self._item_entry(it, holdings, digital)
-        for d in digital:
-            links.append({"role": "viewer", "url": d["viewer"]})
-        return {
+            code, evidence = token.split("-")[0], "item number in the record URI"
+        holdings: Optional[list] = None if only_bib else []
+        sources: Optional[list] = None if only_bib else []
+        digital: Optional[list] = None if only_bib else []
+        if not only_bib:
+            for it in rdf.findall("dcndl:Item", NS):
+                self._item_entry(it, holdings, sources, digital)
+            for d in digital:
+                links.append({"role": "viewer", "url": d["viewer"]})
+        item = {
             "source_id": token,
             "title": title,
             "title_reading": reading,
@@ -594,18 +808,37 @@ class NDLSearch:
             "material_types": _dedupe([e.get(RDFS_LABEL) for e in all_("dcndl:materialType") if e.get(RDFS_LABEL)]),
             "identifiers": identifiers,
             "links": _dedupe(links),
-            "provider": self.provider(code, rights_uri, rights_label, prov_name,
-                                      source="dcndl:bibRecordCategory" if admin is not None else "item number"),
+            "provider": self.provider(code, rights_uri, rights_label, prov_name, evidence),
             "holdings": holdings,
+            "holdings_summary": None,
+            "source_records": sources,
             "digital_copies": digital,
             "status": "ok",
         }
+        if holdings is not None:
+            libs = _dedupe([h["library_code"] or h["library"] for h in holdings if h["library_code"] or h["library"]])
+            item["holdings_summary"] = {"entries": len(holdings), "distinct_libraries": len(libs),
+                                        "other_source_records": len(sources)}
+        else:
+            item["holdings_note"] = "not requested (onlyBib=true): NDL left out item and holding data"
+        return item
 
-    def _item_entry(self, it: ET.Element, holdings: list, digital: list) -> None:
-        token = _token(it.get(RDF_ABOUT) or "")
+    @staticmethod
+    def _typed_ids(els: list) -> list[dict]:
+        out = []
+        for el in els:
+            t = (el.get(RDF_DATATYPE) or "").rsplit("/", 1)[-1] or "identifier"
+            if _txt(el):
+                out.append({"type": t, "value": _txt(el)})
+        return _dedupe(out)
+
+    def _item_entry(self, it: ET.Element, holdings: list, sources: list, digital: list) -> None:
+        """One dcndl:Item → a digital copy and/or a holding, or a partner source record."""
+        token = _token_in_about(it.get(RDF_ABOUT) or "")
         repo = token.split("-")[0] if token else None
         see = [s.get(RDF_RESOURCE) for s in it.findall("rdfs:seeAlso", NS) if s.get(RDF_RESOURCE)]
-        pids = _dedupe([p for p in (_pid(u) for u in see if "dl.ndl.go.jp" in u) if p])
+        ids = self._typed_ids(it.findall("dcterms:identifier", NS))
+        pids = _dedupe([p for p in (parse_pid(u) for u in see) if p])
         if pids:
             doi = next((u.split("doi.org/", 1)[1] for u in see if "doi.org/" in u), None)
             coll = it.find("dcndl:collection/rdf:Description/rdf:value", NS)
@@ -615,48 +848,62 @@ class NDLSearch:
                 digital.append(self._digital(pid, item_id=token, doi=doi,
                                              access_rights=_txt(it.find("dcterms:accessRights", NS)),
                                              rights=rights, collection=_txt(coll)))
-            return
         agent = it.find("dcndl:holdingAgent/foaf:Agent", NS)
-        lib, code = None, None
+        other = [u for u in see if not (parse_pid(u) or "doi.org/" in u or "id.ndl.go.jp/" in u
+                                        or _token_in_about(u))]
+        rows = self.find_provider(repo) if repo else []
+        names = _dedupe([r["provider"] for r in rows])
+        base = {"item_id": token, "repository_no": repo,
+                "repository_name": names[0] if len(names) == 1 else None,
+                "repository_candidates": len(rows) if len(names) > 1 else None,
+                "identifiers": ids}
         if agent is not None:
-            lib = _txt(agent.find("foaf:name", NS))
+            lib, code = _txt(agent.find("foaf:name", NS)), None
             for idel in agent.findall("dcterms:identifier", NS):
                 if (idel.get(RDF_DATATYPE) or "").endswith("NDLLibCode"):
                     code = _txt(idel)
-        repo_name = None
-        if repo:
-            rows = self.find_provider(repo)
-            repo_name = rows[0]["provider"] if rows else None
-        links = []
-        for u in see:
-            if "id.ndl.go.jp/" in u or "ndlsearch.ndl.go.jp/books/" in u:
-                continue
-            links.append({"role": "opac" if agent is not None else "source_record", "url": u})
-        holdings.append({
-            "library": lib,
-            "library_code": code,
-            "call_number": _txt(it.find("dcndl:callNumber", NS)),
-            "local_call_number": _txt(it.find("dcndl:localCallNumber", NS)),
-            "availability": _txt(it.find("dcndl:availability", NS)),
-            "notes": [t for t in (_txt(e) for e in it.findall("dcterms:description", NS)) if t],
-            "item_id": token,
-            "repository_no": repo,
-            "repository_name": repo_name,
-            "links": links,
-        })
+            holdings.append({
+                "library": lib, "library_code": code,
+                "call_numbers": [t for t in (_txt(e) for e in it.findall("dcndl:callNumber", NS)) if t],
+                "local_call_numbers": [t for t in (_txt(e) for e in it.findall("dcndl:localCallNumber", NS)) if t],
+                "availability": _txt(it.find("dcndl:availability", NS)),
+                "notes": [t for t in (_txt(e) for e in it.findall("dcterms:description", NS)) if t],
+                "links": [{"role": "opac", "url": u} for u in other],
+                **base})
+        elif not pids:
+            sources.append({"links": [{"role": "source_record", "url": u} for u in other],
+                            "call_numbers": [t for t in (_txt(e) for e in it.findall("dcndl:callNumber", NS)) if t],
+                            **base})
 
     def sru_all(self, query: str, page_size: int = 100, limit: int = 500, schema: str = "dcndl_v3",
                 only_bib: bool = False) -> dict:
-        """Follow nextRecordPosition page by page (serially) up to `limit` records (max 500)."""
-        limit = min(limit, self.MAX_POSITION)
+        """Follow nextRecordPosition page by page (serially) up to `limit` records (max 500).
+
+        Stops on: no next position, a position that does not move forward, an empty page,
+        or a failed page. A failed later page gives `partial: True` with that page's status."""
+        limit = min(int(limit), self.MAX_POSITION)
         env = self.sru(query, 1, min(page_size, limit), schema, only_bib)
+        env["pages"] = 1
+        seen = {1}
         while env["status"] == "ok" and env.get("next_start") and len(env["items"]) < limit:
-            page = self.sru(query, env["next_start"], min(page_size, limit - len(env["items"])), schema, only_bib)
-            if page["status"] not in ("ok",) or not page["items"]:
-                if page["status"] != "ok":
-                    env["status"], env["error"] = page["status"], page.get("error")
-                    if page.get("retry_after"):
-                        env["retry_after"] = page["retry_after"]
+            nxt = env["next_start"]
+            if nxt in seen or nxt <= max(seen):
+                env["note"] = f"stopped: NDL gave next position {nxt}, which does not move forward"
+                env["next_start"] = None
+                break
+            seen.add(nxt)
+            page = self.sru(query, nxt, min(page_size, limit - len(env["items"])), schema, only_bib)
+            env["pages"] += 1
+            if page["status"] != "ok" or not page["items"]:
+                if page["status"] in ("zero", "ok"):
+                    env["note"] = f"stopped: the page starting at {nxt} had no records"
+                    env["next_start"] = None
+                else:
+                    env.update(partial=True, failed_page_start=nxt, page_status=page["status"],
+                               error=page.get("error"))
+                    for k in ("http_status", "retry_after", "retry_at"):
+                        if k in page:
+                            env[k] = page[k]
                 break
             env["items"].extend(page["items"])
             env["next_start"] = page.get("next_start")
@@ -669,15 +916,21 @@ class NDLSearch:
                schema: str = "dcndl_v3", raw: bool = False) -> dict:
         """Full record(s) through SRU: by item number / permalink, by JP number or by ISBN."""
         if item:
-            token = _token(item)
+            token = parse_item_number(item)
             if not token:
-                raise ValueError("Give an NDL Search item number like R100000002-I000000572864 "
+                raise ValueError("Give a complete NDL Search item number like R100000002-I000000572864 "
                                  "or a permalink https://ndlsearch.ndl.go.jp/books/R...-I...")
             query = self.cql(itemno=token)
         elif jpno:
-            query = self.cql(jpno=str(jpno).strip())
+            j = str(jpno).strip()
+            if not re.fullmatch(r"[0-9]{8,9}", j):
+                raise ValueError("A JP number (全国書誌番号) is 8 or 9 digits, e.g. 43036177")
+            query = self.cql(jpno=j)
         elif isbn:
-            query = self.cql(isbn=re.sub(r"[\s-]", "", str(isbn)))
+            i = re.sub(r"[\s-]", "", str(isbn)).upper()
+            if not re.fullmatch(r"\d{9}[\dX]|\d{13}", i):
+                raise ValueError("An ISBN has 10 or 13 characters (digits, last may be X)")
+            query = self.cql(isbn=i)
         else:
             raise ValueError("Give item, jpno or isbn")
         return self.sru(query, 1, 10, schema=schema, raw=raw)
@@ -688,14 +941,14 @@ class NDLSearch:
         """Fetch and check the IIIF manifest of an NDL Digital Collections PID.
 
         A PID does not promise a manifest, nor reuse rights for the images."""
-        p = _pid(str(pid))
+        p = parse_pid(str(pid))
         if not p:
-            raise ValueError("Give a PID like 969133 or https://dl.ndl.go.jp/pid/969133")
+            raise ValueError("Give a PID like 969133, info:ndljp/pid/969133 or https://dl.ndl.go.jp/pid/969133")
         url = self.MANIFEST.format(pid=p)
         env = {"status": "ok", "pid": p, "viewer": self.VIEWER.format(pid=p), "request_url": url,
                "links": [{"role": "viewer", "url": self.VIEWER.format(pid=p)}]}
         try:
-            _, _, body = self._fetch(url)
+            body = self._fetch(url)
         except _Failure as f:
             if f.http_status == 404:
                 detail = (f.body or "").strip()[:120]
@@ -712,54 +965,76 @@ class NDLSearch:
             return env
         info = self.check_manifest(data)
         if not info:
-            env.update(status="unavailable", error="the answer is JSON but not a IIIF manifest")
+            env.update(status="unavailable", error="the answer is JSON but not a valid IIIF manifest "
+                                                   "(no proper canvases)")
             return env
         env.update(info)
         env["links"].append({"role": "iiif_manifest", "url": url})
         return env
 
     @staticmethod
+    def _label(v: Any, depth: int = 0) -> Optional[str]:
+        """A string from a IIIF label/value (string, list, {'@value'}, or v3 language map)."""
+        if depth > 4:
+            return None
+        if isinstance(v, str):
+            return v
+        if isinstance(v, list):
+            for x in v:
+                s = NDLSearch._label(x, depth + 1)
+                if s:
+                    return s
+            return None
+        if isinstance(v, dict):
+            if "@value" in v:
+                return NDLSearch._label(v["@value"], depth + 1)
+            for k in ("ja", "none", "en"):
+                if k in v:
+                    return NDLSearch._label(v[k], depth + 1)
+            for x in v.values():
+                s = NDLSearch._label(x, depth + 1)
+                if s:
+                    return s
+        return None
+
+    @staticmethod
     def check_manifest(data: Any) -> Optional[dict]:
-        """Title, canvas count, attribution if `data` is a IIIF Presentation 2 or 3 manifest."""
+        """Title, canvas count, attribution if `data` is a IIIF Presentation 2 or 3 manifest; else None."""
         if not isinstance(data, dict):
             return None
         kind = data.get("@type") or data.get("type")
-        if kind not in ("sc:Manifest", "Manifest"):
-            return None
         if kind == "sc:Manifest":
-            seqs = data.get("sequences") or []
-            canvases = (seqs[0].get("canvases") if seqs and isinstance(seqs[0], dict) else None)
-        else:
+            seqs = data.get("sequences")
+            if not isinstance(seqs, list) or not seqs or not isinstance(seqs[0], dict):
+                return None
+            canvases = seqs[0].get("canvases")
+            ok = lambda c: isinstance(c, dict) and c.get("@type") == "sc:Canvas"  # noqa: E731
+        elif kind == "Manifest":
             canvases = data.get("items")
-        if not isinstance(canvases, list):
+            ok = lambda c: isinstance(c, dict) and c.get("type") == "Canvas"  # noqa: E731
+        else:
             return None
-
-        def label(v: Any) -> Optional[str]:
-            if isinstance(v, str):
-                return v
-            if isinstance(v, list) and v:
-                return label(v[0])
-            if isinstance(v, dict):
-                if "@value" in v:
-                    return v["@value"]
-                for k in ("ja", "none", "en"):
-                    if k in v:
-                        return label(v[k])
-                return label(next(iter(v.values()), None))
+        if not isinstance(canvases, list) or not canvases or not all(ok(c) for c in canvases):
             return None
-
-        out: dict[str, Any] = {"title": label(data.get("label")), "canvas_count": len(canvases),
+        lab = NDLSearch._label
+        out: dict[str, Any] = {"title": lab(data.get("label")), "canvas_count": len(canvases),
                                "iiif_version": 2 if kind == "sc:Manifest" else 3}
-        if data.get("attribution"):
-            out["attribution"] = label(data["attribution"])
-        if data.get("requiredStatement"):
-            rs = data["requiredStatement"]
-            out["attribution"] = f"{label(rs.get('label'))}: {label(rs.get('value'))}"
-        if data.get("license") or data.get("rights"):
-            out["license"] = data.get("license") or data.get("rights")
-        meta = {label(m.get("label")): label(m.get("value")) for m in data.get("metadata") or [] if isinstance(m, dict)}
-        if meta.get("Persistent ID"):
-            out["persistent_id"] = meta["Persistent ID"]
+        if data.get("attribution") is not None and lab(data["attribution"]):
+            out["attribution"] = lab(data["attribution"])
+        rs = data.get("requiredStatement")
+        if isinstance(rs, dict) and lab(rs.get("value")):
+            out["attribution"] = f"{lab(rs.get('label')) or 'Attribution'}: {lab(rs.get('value'))}"
+        for k in ("license", "rights"):
+            v = data.get(k)
+            if isinstance(v, str) and v:
+                out["license"] = v
+                break
+        meta = data.get("metadata")
+        if isinstance(meta, list):
+            for m in meta:
+                if isinstance(m, dict) and lab(m.get("label")) == "Persistent ID" and lab(m.get("value")):
+                    out["persistent_id"] = lab(m.get("value"))
+                    break
         return out
 
 
@@ -780,6 +1055,7 @@ def _fmt_item(i: int, it: dict, full: bool = False) -> str:
         date += f" ({it['date_display']})"
     if pub or date:
         lines.append(f"   {pub}{', ' if pub and date else ''}{date}")
+    lines.append(f"   item number: {it.get('source_id')}")
     ids = [f"{d['type']} {d['value']}" for d in it.get("identifiers", []) if d["type"] != "NDLSearchItemNo"]
     if ids:
         lines.append("   ids: " + " · ".join(ids))
@@ -791,35 +1067,50 @@ def _fmt_item(i: int, it: dict, full: bool = False) -> str:
         name = pv.get("name") or ("provider unknown (number not in NDL's provider table)" if not pv.get("candidates")
                                   else f"one of {len(pv['candidates'])} providers with this number")
         lines.append(f"   provider: {pv.get('repository_no')} {name}"
-                     + (f" ({pv['institution']})" if pv.get("institution") else ""))
+                     + (f" ({pv['institution']})" if pv.get("institution") else "")
+                     + (f" [from {pv['evidence']}]" if full and pv.get("evidence") else ""))
         if full:
-            lines.append(f"   metadata terms: {pv.get('metadata_terms')}")
+            et = pv.get("effective_terms") or {}
+            lines.append(f"   metadata terms ({et.get('basis')}): {et.get('text')}")
             if pv.get("record_rights"):
                 rr = pv["record_rights"]
                 lines.append(f"   record rights: {rr.get('label') or ''} {rr.get('uri')}".rstrip())
-    if full and it.get("holdings") is not None:
-        named = sum(1 for h in it["holdings"] if h.get("library"))
-        lines.append(f"   holdings in this record: {named} with a library name"
-                     + (f", {len(it['holdings']) - named} other source record(s)" if len(it["holdings"]) > named else ""))
-        for h in it["holdings"]:
-            who = h.get("library") or (f"(no library name; source {h.get('repository_no')} "
-                                       f"{h.get('repository_name') or ''})".replace(" )", ")"))
-            bits = [who]
-            if h.get("library_code"):
-                bits.append(f"code {h['library_code']}")
-            if h.get("call_number"):
-                bits.append(f"call no. {h['call_number']}")
-            if h.get("availability"):
-                bits.append(h["availability"])
-            lines.append("    - " + " | ".join(bits))
-            for l in h.get("links", []):
-                lines.append(f"      {l['role']}: {l['url']}")
-    if it.get("digital_copies"):
-        for d in it["digital_copies"]:
-            extra = f" ({d['access_rights']})" if d.get("access_rights") else ""
-            if d.get("rights"):
-                extra += f" [item rights: {d['rights'].get('label') or d['rights'].get('uri')}]"
-            lines.append(f"   digital copy: PID {d['pid']}{extra} -> manifest {d['pid']} to check IIIF")
+            if pv.get("table_terms") and et.get("basis") != "provider_table":
+                lines.append(f"   provider table says: {pv['table_terms']['text']}")
+            for n in et.get("notes") or []:
+                lines.append(f"   note ({n['note']}): {n['text'][:200]} <{n['url']}>")
+    if full:
+        if it.get("holdings") is None and it.get("holdings_note"):
+            lines.append(f"   holdings: {it['holdings_note']}")
+        elif it.get("holdings") is not None:
+            s = it.get("holdings_summary") or {}
+            lines.append(f"   holdings: {s.get('entries')} entries, {s.get('distinct_libraries')} distinct libraries")
+            for h in it["holdings"]:
+                bits = [h.get("library") or "(no name)"]
+                if h.get("library_code"):
+                    bits.append(f"code {h['library_code']}")
+                for c in h.get("call_numbers") or []:
+                    bits.append(f"call no. {c}")
+                for c in h.get("local_call_numbers") or []:
+                    bits.append(f"local call no. {c}")
+                if h.get("availability"):
+                    bits.append(h["availability"])
+                lines.append("    - " + " | ".join(bits))
+                for l in h.get("links", []):
+                    lines.append(f"      {l['role']}: {l['url']}")
+            if it.get("source_records"):
+                lines.append(f"   other source records (not named holdings): {len(it['source_records'])}")
+                for s in it["source_records"]:
+                    nm = s.get("repository_name") or s.get("repository_no")
+                    extra = " · ".join(f"{d['type']} {d['value']}" for d in s.get("identifiers", []))
+                    lines.append(f"    - {nm}: {s.get('item_id')}" + (f" ({extra})" if extra else ""))
+                    for l in s.get("links", []):
+                        lines.append(f"      {l['role']}: {l['url']}")
+    for d in it.get("digital_copies") or []:
+        extra = f" ({d['access_rights']})" if d.get("access_rights") else ""
+        if d.get("rights"):
+            extra += f" [item rights: {d['rights'].get('label') or d['rights'].get('uri')}]"
+        lines.append(f"   digital copy: PID {d['pid']}{extra} -> manifest {d['pid']} to check IIIF")
     return "\n".join(lines)
 
 
@@ -827,8 +1118,8 @@ def _print_env(env: dict, full: bool) -> None:
     st = env.get("status")
     if st not in ("ok", "zero"):
         print(f"[{st}] {env.get('error', '')}")
-        if env.get("retry_after"):
-            print(f"retry after: {env['retry_after']}")
+        if env.get("retry_at"):
+            print(f"retry at: {env['retry_at']}")
         return
     if env.get("total") is not None:
         end = (env.get("start") or 1) + env.get("count", 0) - 1
@@ -866,7 +1157,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
     q.add_argument("query", help='CQL, e.g. title="儒学年表" AND from="1900"')
     q.add_argument("--start", type=int, default=1)
     q.add_argument("--max", type=int, default=5)
-    q.add_argument("--schema", default="dcndl_v3", choices=["dcndl_v3", "dcndl", "dc"])
+    q.add_argument("--schema", default="dcndl_v3", choices=list(SCHEMAS))
     q.add_argument("--only-bib", action="store_true", help="no holdings (onlyBib=true)")
 
     r = sub.add_parser("record", parents=[common], help="full record with holdings and digital copies")
@@ -882,12 +1173,12 @@ def _main(argv: Optional[list[str]] = None) -> int:
 
     a = ap.parse_args(argv)
     api = NDLSearch()
+    full = False
     try:
         if a.cmd == "search":
             env = api.search(any=" ".join(a.words) or None, title=a.title, creator=a.creator,
                              publisher=a.publisher, isbn=a.isbn, ndc=a.ndc, from_=a.from_, until=a.until,
                              dpid=a.dpid, mediatype=a.mediatype, cnt=a.cnt, idx=a.idx, raw=a.raw)
-            full = False
         elif a.cmd == "sru":
             env = api.sru(a.query, a.start, a.max, a.schema, a.only_bib, raw=a.raw)
             full = True
@@ -899,6 +1190,8 @@ def _main(argv: Optional[list[str]] = None) -> int:
             if a.json:
                 print(json.dumps(env, ensure_ascii=False, indent=1))
             else:
+                if a.raw and env.get("raw") is not None:
+                    print(env["raw"])
                 if env["status"] == "ok":
                     print(f"{env.get('title')} — {env.get('canvas_count')} canvases (IIIF v{env.get('iiif_version')})")
                     if env.get("attribution"):
@@ -908,26 +1201,34 @@ def _main(argv: Optional[list[str]] = None) -> int:
                     print(f"manifest: {env['request_url']}")
                 else:
                     print(f"[{env['status']}] {env.get('error')}")
+                    if env.get("retry_at"):
+                        print(f"retry at: {env['retry_at']}")
                 print(f"viewer: {env['viewer']}")
             return 0 if env["status"] == "ok" else 1
         else:
-            rows = api.find_provider(a.key)
+            rows = api.find_provider(a.key.strip())
+            res = {"status": "ok" if rows else "error", "key": a.key, "rows": rows,
+                   "table": PROVIDER_TABLE_URL, "table_checked": api._table().get("checked")}
+            if not rows:
+                res["error"] = (f"{a.key!r} is not a repository number or dpid in the provider table "
+                                f"snapshot ({res['table_checked']}); see {PROVIDER_TABLE_URL}")
             if a.json:
-                print(json.dumps(rows, ensure_ascii=False, indent=1))
+                print(json.dumps(res, ensure_ascii=False, indent=1))
             elif not rows:
-                print(f"{a.key}: not in the provider table snapshot; see {PROVIDER_TABLE_URL}")
+                print(f"[error] {res['error']}")
             else:
                 for row in rows:
                     print(f"{row['repository_no']} | {row['provider']} | {row['institution']} | dpid {row['dpid']}"
-                          f" | metadata: {api._terms_text(row['metadata_terms'])}")
+                          f" | metadata: {api.terms_text(row['metadata_terms'])}")
+                    for n in row["note_texts"]:
+                        print(f"   note ({n['note']}): {n['text']} <{n['url']}>")
             return 0 if rows else 1
     except ValueError as e:
         env = {"status": "error", "error": str(e), "total": None, "start": None, "count": 0, "items": []}
-        full = False
     if a.json:
         print(json.dumps(env, ensure_ascii=False, indent=1))
     else:
-        if a.raw and env.get("raw"):
+        if a.raw and env.get("raw") is not None:
             print(env["raw"])
         _print_env(env, full)
     return 0 if env.get("status") in ("ok", "zero") else 1
