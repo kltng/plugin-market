@@ -960,5 +960,37 @@ class TestReviewR2(Base):
         self.assertIn("cut off", res["error"])
 
 
+class TestIdFormats(Base):
+    """IDs can end in a check character X (regression found live after fix r2)."""
+
+    def test_holder_row_with_fa_id_ending_in_x(self):
+        # Real holder answer for BN03966690 (2026-11-20), trimmed to the FA02289X row.
+        self.route("/opensearch/holder", OK(sample("research_holder_BN03966690_FA02289X.json")))
+        res = self.client().holders("BN03966690")
+        self.assertEqual(res["status"], "ok")
+        row = res["items"][0]
+        self.assertEqual((row["library_id"], row["name"]), ("FA02289X", "九州大学 理系図書館"))
+        self.assertEqual(row["identifiers"], [{"type": "FANO", "value": "FA02289X"}])
+
+    def test_all_sample_ids_accepted(self):
+        import re
+        pats = {"crid": r"https://cir\.nii\.ac\.jp/crid/[0-9]+",
+                "ncid": r"https://ci\.nii\.ac\.jp/ncid/[A-Z]{2}[0-9]{7}[0-9X]",
+                "library": r"https://ci\.nii\.ac\.jp/library/FA[0-9]{5}[0-9X]"}
+        seen = set()
+        for f in SAMPLES.glob("*.json"):
+            for m in re.finditer(r"https://cir?\.nii\.ac\.jp/(crid|ncid|library)/[0-9A-Za-z]+", f.read_text("utf-8")):
+                seen.add(m.group(1))
+                self.assertRegex(m.group(0), "^" + pats[m.group(1)] + "$", f.name)
+        self.assertEqual(seen, {"crid", "ncid", "library"})
+        # the patterns the client uses are the same ones
+        check = cr.CiNiiClient._channel("cir.nii.ac.jp", "/opensearch/library", "library")
+        body = {"@graph": [{"@id": "https://cir.nii.ac.jp/opensearch/library?name=x",
+                            "opensearch:totalResults": 2,
+                            "items": [{"@id": "https://ci.nii.ac.jp/library/FA02181X"},
+                                      {"@id": "https://ci.nii.ac.jp/library/FA001007"}]}]}
+        self.assertEqual(len(check(body)[1]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

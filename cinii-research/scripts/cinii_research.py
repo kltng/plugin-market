@@ -499,7 +499,7 @@ class CiNiiClient:
         """
         row_patterns = {"crid": r"https://cir\.nii\.ac\.jp/crid/[0-9]+",
                         "ncid": r"https://ci\.nii\.ac\.jp/ncid/[A-Z]{2}[0-9]{7}[0-9X]",
-                        "library": r"https://ci\.nii\.ac\.jp/library/FA[0-9]+"}
+                        "library": r"https://ci\.nii\.ac\.jp/library/FA[0-9]{5}[0-9X]"}  # check character 0-9 or X
         graph = not (host == "cir.nii.ac.jp" and row == "crid")
 
         def check(data: Any) -> tuple:
