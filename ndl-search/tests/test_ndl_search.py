@@ -2,8 +2,10 @@
 
 Fixtures:
 - REAL: files in ../references/samples/ and ./fixtures/ are real NDL answers recorded on
-  2026-11-20 JST (file names give the request). fixtures/*_dcndl_string.xml was recorded
-  by the spec reviewer; fixtures/*_dcndl_v3_string.xml by the code reviewer.
+  2026-11-20 JST (file names give the request). fixtures/*_dcndl_string.xml and
+  fixtures/*_dpid-ARinternet_*.xml were recorded by the spec reviewer;
+  fixtures/*_dcndl_v3_string.xml, *_R100000092-I2324_418254_* and *_isbn-400430105X_* by
+  the code reviewer (rounds 1 and 2).
 - SYNTHETIC: strings defined in this file. They copy the shape of real answers but are
   made up for a test; each one says so.
 """
@@ -50,6 +52,9 @@ SRU_V2_STRING_REAL = real("2026-11-20_sru_title-jugaku-nenpyo_dcndl_string.xml")
 SRU_ZERO_REAL = real("2026-11-20_sru_zero-results.xml")
 ERROR_429_REAL = real("2026-11-20_http429_rate-limited.xml")
 MANIFEST_REAL = real("2026-11-20_iiif_manifest_969133.json")
+OS_ARPUB_REAL = real("2026-11-20_opensearch_dpid-ARinternet_title-jugaku-nenpyo_cnt-2.xml")
+SRU_KYUSHU_REAL = real("2026-11-20_sru_itemno-R100000092-I2324_418254_dcndl_v3.xml")
+SRU_XISBN_REAL = real("2026-11-20_sru_isbn-400430105X_dcndl_v3.xml")
 
 # SYNTHETIC: an OpenSearch item with an item number that has an "_" part. The ID
 # R100000092-I2324_418254 was seen live (code review, 2026-11-20); the rest is made up.
@@ -165,6 +170,30 @@ def _headers(d):
     return m
 
 
+class HookLock:
+    """Wraps the module lock. After the outermost release it runs a hook once, in the
+    same thread: this is the moment another caller would get the lock."""
+
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._depth = 0
+        self.hook = None
+
+    def __enter__(self):
+        self._lock.acquire()
+        self._depth += 1
+        return self
+
+    def __exit__(self, *exc):
+        self._depth -= 1
+        outer = self._depth == 0
+        self._lock.release()
+        if outer and self.hook:
+            h, self.hook = self.hook, None
+            h()
+        return False
+
+
 class Clock:
     def __init__(self):
         self.t = 1000.0
@@ -215,6 +244,145 @@ class Base(unittest.TestCase):
 
 
 # ── URL building and input validation ──────────────────────────
+
+class Round2Test(Base):
+    """Findings of the round 2 code review."""
+
+    def test_hold_published_before_lock_release_terminal(self):      # r2 finding 1
+        lock = HookLock()
+        orig = ndl_search._LOCK
+        ndl_search._LOCK = lock
+        try:
+            a = NDLSearch(min_interval=2.0, sleep=self.clock.sleep, clock=self.clock.now)
+            b = NDLSearch(min_interval=2.0, sleep=self.clock.sleep, clock=self.clock.now)
+            self.respond((429, {}, ERROR_429_REAL))
+            b_result = []
+
+            def arm_after_fourth(req, timeout=None, _orig=urllib.request.urlopen):
+                if len(self.calls) == 3:            # this is A's 4th (final) request
+                    lock.hook = lambda: b_result.append(b.search(any="日本"))
+                return _orig(req)
+            urllib.request.urlopen = arm_after_fourth
+            env = a.search(any="日本")
+            self.assertEqual(env["status"], "rate_limited")
+            self.assertEqual(len(self.calls), 4)                # B sent nothing
+            self.assertEqual(b_result[0]["status"], "rate_limited")
+            self.assertIn("No request was sent", b_result[0]["error"])
+            self.assertIn("our choice", b_result[0]["error"])
+        finally:
+            ndl_search._LOCK = orig
+
+    def test_hold_published_during_retry_wait(self):                 # r2 finding 1
+        lock = HookLock()
+        orig = ndl_search._LOCK
+        ndl_search._LOCK = lock
+        times = []
+        try:
+            a = NDLSearch(min_interval=2.0, sleep=self.clock.sleep, clock=self.clock.now)
+            b = NDLSearch(min_interval=2.0, sleep=self.clock.sleep, clock=self.clock.now)
+            self.respond((429, {"Retry-After": "30"}, ERROR_429_REAL), (200, {}, OS_REAL), (200, {}, OS_REAL))
+
+            def timed(req, timeout=None, _orig=urllib.request.urlopen):
+                times.append(self.clock.t)
+                if len(times) == 1:
+                    lock.hook = lambda: b.search(any="日本")
+                return _orig(req)
+            urllib.request.urlopen = timed
+            self.assertEqual(a.search(any="日本")["status"], "ok")
+            self.assertEqual(len(times), 3)
+            self.assertGreaterEqual(times[1] - times[0], 30.0)   # B waited for A's Retry-After
+            self.assertGreaterEqual(times[2] - times[1], 2.0)    # A's retry kept the spacing
+        finally:
+            ndl_search._LOCK = orig
+
+    def test_budget_with_second_client(self):                        # r2 finding 2
+        a_sleeps = []
+        b = NDLSearch(min_interval=2.0, sleep=self.clock.sleep, clock=self.clock.now)
+
+        def a_sleep(s):
+            a_sleeps.append(s)
+            self.clock.sleep(s)
+            if s == 90:
+                b.search(any="y")                  # B sends just when A's wait ends
+        a = NDLSearch(min_interval=2.0, sleep=a_sleep, clock=self.clock.now)
+        self.respond((429, {"Retry-After": "90"}, "busy"), (200, {}, OS_REAL), (200, {}, OS_REAL))
+        env = a.search(any="x", raw=True)
+        self.assertEqual(env["status"], "rate_limited")
+        self.assertEqual(a_sleeps, [90.0])
+        self.assertEqual(len(self.calls), 2)      # A once, B once; A did not retry past its budget
+        self.assertEqual(env["raw"], "busy")
+
+    def test_official_url_forms(self):                               # r2 finding 3
+        self.assertEqual(ndl_search.parse_item_number(
+            "https://ndlsearch.ndl.go.jp/en/books/R100000002-I000000583552"), "R100000002-I000000583552")
+        self.respond((200, {}, SRU_V3_REAL))
+        self.api.record("https://ndlsearch.ndl.go.jp/en/books/R100000002-I000000583552")
+        self.assertEqual(self.qs()["query"], 'itemno = "R100000002-I000000583552"')
+        for v in ("https://dl.ndl.go.jp/pid/969133/1/15", "https://dl.ndl.go.jp/pid/969133/1",
+                  "https://dl.ndl.go.jp/ja/pid/969133/1/15"):
+            self.assertEqual(ndl_search.parse_pid(v), "969133", v)
+        for bad in ("https://example.org/en/books/R100000002-I000000583552",
+                    "https://ndlsearch.ndl.go.jp/fr/books/R100000002-I000000583552",
+                    "https://ndlsearch.ndl.go.jp/en/books/R100000002-I0000x!",
+                    "https://example.org/pid/969133/1/15",
+                    "https://dl.ndl.go.jp/pid/969133/1/15/3",
+                    "https://dl.ndl.go.jp/pid/969133/a"):
+            self.assertIsNone(ndl_search.parse_item_number(bad) if "books" in bad else ndl_search.parse_pid(bad), bad)
+
+    def test_per_item_rights_and_access_kept(self):                  # r2 finding 4
+        self.respond((200, {}, SRU_KYUSHU_REAL))
+        it = self.api.record("R100000092-I2324_418254")["items"][0]
+        src = it["source_records"][0]
+        self.assertEqual([r["text"] for r in src["rights_statements"]],
+                         ["本資料の二次利用には事前の利用申請が必要です",
+                          "Advance application is required to reuse the material",
+                          "https://www.lib.kyushu-u.ac.jp/ja/services/visitors/copyright-guidance",
+                          "https://www.lib.kyushu-u.ac.jp/en/services/visitors/copyright-guidance"])
+        self.assertEqual(it["provider"]["effective_terms"]["basis"], "record_rights")   # metadata: CC0
+        self.respond((200, {}, SRU_XISBN_REAL))
+        it = self.api.record(isbn="400430105X")["items"][0]
+        dc = next(d for d in it["digital_copies"] if d["pid"] == "13145345")
+        self.assertEqual(dc["access_rights"], ["国立国会図書館内限定公開", "図書館・個人送信対象外"])
+        self.assertEqual(dc["call_numbers"], ["FA25-E174"])
+        self.respond((200, {}, SRU_V3_REAL))
+        dc = self.api.record("R100000002-I000000583552")["items"][0]["digital_copies"][0]
+        self.assertEqual(dc["call_numbers"], ["R121.3-Sh21ウ"])
+        self.assertEqual(dc["rights_statements"], [{"text": "pdm"}])
+
+    def test_per_item_rights_in_text(self):                          # r2 finding 4
+        self.respond((200, {}, SRU_KYUSHU_REAL))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ndl_search._print_env(self.api.record("R100000092-I2324_418254"), True)
+        self.assertIn("rights statement: Advance application is required to reuse the material", out.getvalue())
+        self.respond((200, {}, SRU_XISBN_REAL))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ndl_search._print_env(self.api.record(isbn="400430105X"), True)
+        self.assertIn("国立国会図書館内限定公開; 図書館・個人送信対象外", out.getvalue())
+        self.assertIn("call no. FA25-E174", out.getvalue())
+
+    def test_restored_opensearch_next_start(self):                   # r2 finding 5
+        self.respond((200, {}, OS_ARPUB_REAL))
+        env = self.api.search(title="儒学年表", dpid="ARinternet", cnt=2)
+        self.assertEqual((env["total"], env["count"], env["next_start"]), (3, 2, 3))
+
+    def test_restored_opensearch_readings(self):                     # r2 finding 5
+        self.respond((200, {}, OS_REAL))
+        a = self.api.search(title="儒学年表", publisher="斯文会", cnt=2)["items"][0]
+        self.assertEqual(a["title_reading"], "ニホン ジュガク ネンピョウ")
+        self.assertEqual(a["creator_readings"], ["シブンカイ"])
+
+    def test_restored_opensearch_ndc(self):                          # r2 finding 5
+        self.respond((200, {}, OS_REAL))
+        a = self.api.search(title="儒学年表", publisher="斯文会", cnt=2)["items"][0]
+        self.assertIn({"type": "NDC", "value": "121"}, a["identifiers"])
+
+    def test_restored_copy_access_rights(self):                      # r2 finding 5
+        self.respond((200, {}, SRU_V3_REAL))
+        dc = self.api.record("R100000002-I000000583552")["items"][0]["digital_copies"][0]
+        self.assertEqual(dc["access_rights"], ["インターネット公開"])
+
 
 class URLTest(Base):
     def test_opensearch_url_is_utf8_and_skips_empty(self):

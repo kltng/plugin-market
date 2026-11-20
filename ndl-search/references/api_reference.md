@@ -69,7 +69,7 @@ Response, per `<item>` (all fields optional and some repeat):
 
 | Field | Use |
 |---|---|
-| `link`, `guid` | permalink `https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864`. The last part is the **item number**: repository number `R100000002` + `-I` + item ID. The item ID can contain `_` (e.g. `R100000092-I2324_418254`, `R100000146-I106433_BB00083761`): keep it whole |
+| `link`, `guid` | permalink `https://ndlsearch.ndl.go.jp/books/R100000002-I000000572864`. The last part is the **item number**: repository number `R100000002` + `-I` + item ID. The item ID can contain `_` (e.g. `R100000092-I2324_418254`, `R100000146-I106433_BB00083761`): keep it whole. The English record page `https://ndlsearch.ndl.go.jp/en/books/<item number>` is the same record (the client accepts both) |
 | `dc:title`, `dcndl:titleTranscription` | title and its reading (katakana) |
 | `dc:creator`, `dcndl:creatorTranscription` | creators and readings |
 | `dc:publisher`, `dcndl:publicationPlace` | publisher, country code |
@@ -128,6 +128,7 @@ Parse by namespace (`dcndl` = `http://ndl.go.jp/dcndl/terms/`). The envelope say
 | `dcndl:Item/dcndl:callNumber`, `dcndl:localCallNumber` (both can repeat: NDL `0000` gave `R121.3-Sh21ウ` plus local `510-19イ` and `YD5-H-R121.3-Sh21ウ`), `dcndl:availability` (**optional**; only some libraries send it), `dcterms:description` | call numbers (client: lists `call_numbers`, `local_call_numbers`), availability (帯出禁止, 館内利用…), location notes |
 | `dcndl:Item/rdfs:seeAlso` | that library's catalogue (OPAC) link — may be a generic search page |
 | `dcndl:Item` with `rdfs:seeAlso https://dl.ndl.go.jp/pid/<PID>` | **digitised copy**: `dcterms:accessRights` (インターネット公開 = open on the internet), `dcndl:rights` (item rights, e.g. PDM [live for PID 969133]), `https://doi.org/10.11501/<PID>` DOI, `dcndl:collection` |
+| `dcndl:Item/dcterms:accessRights` (can repeat: PID 13145345 had `国立国会図書館内限定公開` and `図書館・個人送信対象外`) and `dcterms:rights` (can repeat: text in Japanese and English, guidance URLs, or `pdm`) | conditions for **this copy or the material**, not for the metadata. The client keeps all of them on the entry: `access_rights`, `rights_statements`; for digital copies also `call_numbers` |
 | `dcndl:Item` without `holdingAgent` (e.g. `R100000147-I900040335`, or a CiNii Research CRID link) | a record in a partner catalogue; **not** a named holding. It can carry identifiers (e.g. `NIIBibID` BN03966690). The source name is only in the provider table. The client puts these in `source_records`, not in `holdings` |
 | An `Item` can hold both a `holdingAgent` and a PID link | the client records both a holding and a digital copy |
 
@@ -144,7 +145,7 @@ Examples [live 2026-11-20 JST]:
 
 | URL | Answer |
 |---|---|
-| `https://dl.ndl.go.jp/pid/<PID>` | viewer page (HTML) [live 2026-11-20 JST, spec reviewer's run: 957484 → 200] |
+| `https://dl.ndl.go.jp/pid/<PID>` (also `/pid/<PID>/<bundle>/<page>`, e.g. `/pid/969133/1/15`) | viewer page (HTML). The client takes the PID from either form [live 2026-11-20 JST, spec reviewer's run: 957484 → 200] |
 | `https://dl.ndl.go.jp/api/iiif/<PID>/manifest.json` | IIIF Presentation 2 manifest when one exists: `@type` `sc:Manifest`, `label`, `attribution` "国立国会図書館 National Diet Library, JAPAN", `license` (link to NDL's IIIF help), `metadata` (Persistent ID `info:ndljp/pid/<PID>`), `sequences[0].canvases` [live: 969133 → 232 canvases] |
 | same, no manifest | HTTP 404 `{"itemId":"info:ndljp/pid/957484","checkResult":"NG"}` [live: 957484] |
 
@@ -218,3 +219,11 @@ Every record belongs to one repository number (`R…`). The number is in the rec
 | `sru 'title = "andy"' --max 1 --only-bib` | 429 twice — the spaced CQL form is **not verified** live (the code reviewer saw `title="andy"` return 1,899 matches) |
 
 6 of the 15 requests got 429 (no `Retry-After`).
+
+**Live checks after review round 2** (2026-11-20, 14:13–14:14 JST, 3 requests, ≥6 s apart, all 200):
+
+| Check | Result |
+|---|---|
+| `record https://ndlsearch.ndl.go.jp/en/books/R100000002-I000000583552` | ok; same record as the Japanese permalink; digital copy PID 969133 shows call no. `R121.3-Sh21ウ` and rights statement `pdm` |
+| `manifest https://dl.ndl.go.jp/pid/969133/1/15` | ok; PID 969133, 232 canvases |
+| `record R100000092-I2324_418254` | ok; metadata CC0 (record rights), and the source item's four rights statements (Japanese, English, two guidance URLs) |

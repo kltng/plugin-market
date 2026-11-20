@@ -79,18 +79,19 @@ RETRY_WAITS = (5.0, 15.0, 45.0)   # when the server gives no valid Retry-After
 MAX_RETRIES = 3                   # retries after the first request (429 / 503 only)
 WAIT_BUDGET = 90.0                # total seconds (retry waits + spacing waits) in one call
 MAX_RETRY_AFTER = 10 ** 9         # larger Retry-After values: "too long to wait", time unknown
-NO_HEADER_COOLDOWN = 60.0         # our choice: pause after giving up when NDL sent no Retry-After
+NO_HEADER_COOLDOWN = 60.0         # OUR choice (not NDL's): pause after giving up when NDL sent no Retry-After
 
 # Process-wide state: one lock so that only one request runs at a time in this
-# process (all clients), the time of the last request, and server cooldowns per host.
+# process (all clients), the time of the last request, and per-host holds (when a host may
+# be asked again: a server Retry-After, our back-off, or our cooldown after giving up).
 _LOCK = threading.RLock()
-_SHARED: dict = {"last": None, "clock": None, "cooldown": {}}
+_SHARED: dict = {"last": None, "clock": None, "hold": {}}
 
 
 def _reset_shared() -> None:
     """Forget spacing and cooldowns (for tests)."""
     with _LOCK:
-        _SHARED.update(last=None, clock=None, cooldown={})
+        _SHARED.update(last=None, clock=None, hold={})
 
 
 class _Failure(Exception):
@@ -124,6 +125,8 @@ def parse_retry_after(value: Optional[str], now: Optional[datetime] = None) -> O
     if not v:
         return None
     if v.isascii() and v.isdigit():
+        if len(v) > 12:                     # also avoids Python's int-conversion limit
+            return math.inf
         n = int(v)
         return math.inf if n > MAX_RETRY_AFTER else float(n)
     try:
@@ -180,7 +183,7 @@ def parse_item_number(value: Optional[str]) -> Optional[str]:
         return None
     if u.scheme not in ("http", "https") or u.hostname != PERMALINK_HOST or u.query:
         return None
-    m = re.fullmatch(r"/books/([^/]+)/?", u.path)
+    m = re.fullmatch(r"/(?:en/)?books/([^/]+)/?", u.path)      # Japanese and English record pages
     if not m or not TOKEN_FULL.fullmatch(m.group(1)):
         return None
     return m.group(1)
@@ -196,7 +199,7 @@ def _token_in_about(url: Optional[str]) -> Optional[str]:
         return None
     if u.hostname != PERMALINK_HOST:
         return None
-    m = re.fullmatch(r"/books/([^/]+)/?", u.path)
+    m = re.fullmatch(r"/(?:en/)?books/([^/]+)/?", u.path)
     return m.group(1) if m and TOKEN_FULL.fullmatch(m.group(1)) else None
 
 
@@ -212,7 +215,8 @@ def parse_pid(value: Optional[str]) -> Optional[str]:
         return None
     if u.scheme not in ("http", "https") or u.hostname not in DL_HOSTS:
         return None
-    m = re.fullmatch(r"/(?:[a-z]{2}/)?(?:pid|info:ndljp/pid)/(\d{4,10})/?", u.path)
+    # viewer pages: /pid/<PID>, optionally followed by numeric bundle and content positions
+    m = re.fullmatch(r"/(?:[a-z]{2}/)?(?:pid|info:ndljp/pid)/(\d{4,10})(?:/\d{1,6}){0,2}/?", u.path)
     return m.group(1) if m else None
 
 
@@ -253,17 +257,17 @@ class NDLSearch:
 
     # ── HTTP ────────────────────────────────────────────────────
 
-    def _throttle(self) -> float:
-        """Keep min_interval between requests of all clients in this process. Returns seconds slept."""
-        slept = 0.0
+    def _spacing_needed(self) -> float:
+        """Seconds still needed before the next request (min_interval since the last one, any client)."""
         if _SHARED["clock"] == self._clock and _SHARED["last"] is not None:
             gap = self._clock() - _SHARED["last"]
             if 0 <= gap < self.min_interval:
-                slept = self.min_interval - gap
-                self._sleep(slept)
+                return self.min_interval - gap
+        return 0.0
+
+    def _mark_request(self) -> None:
         _SHARED["last"] = self._clock()
         _SHARED["clock"] = self._clock
-        return slept
 
     def _http_get(self, url: str) -> tuple:
         """One GET, whole body read. (status, headers, body bytes, truncated?). Never raises HTTPError."""
@@ -290,68 +294,110 @@ class NDLSearch:
                 e.close()
             return e.code, headers, body, truncated
 
-    def _cooldown_left(self, host: str) -> Optional[tuple]:
-        cd = _SHARED["cooldown"].get(host)
-        if not cd or cd["clock"] != self._clock:
+    def _hold_left(self, host: str, me: object) -> Optional[tuple]:
+        """(seconds left, hold) if another call published a wait for this host; else None."""
+        h = _SHARED["hold"].get(host)
+        if not h or h["clock"] != self._clock or h["owner"] is me:
             return None
-        left = cd["until"] - self._clock()
+        left = h["until"] - self._clock()
         if left <= 0:
-            _SHARED["cooldown"].pop(host, None)
+            _SHARED["hold"].pop(host, None)
             return None
-        return left, cd["status"]
+        return left, h
+
+    def _publish_hold(self, host: str, seconds: float, status: str, terminal: bool, owner: object,
+                      why: str) -> None:
+        """Record (under _LOCK) when this host may be asked again. Other callers respect it."""
+        _SHARED["hold"][host] = {"until": self._clock() + seconds, "status": status, "terminal": terminal,
+                                 "owner": owner, "why": why, "clock": self._clock}
 
     def _fetch(self, url: str) -> str:
-        """GET with the process lock, spacing, cooldown and the 429/503 retry policy.
+        """GET with the process lock, spacing, host holds and the 429/503 retry policy.
 
+        Everything that decides when the host may be asked again (spacing, the server's
+        Retry-After, our own back-off and cooldown) is checked and published while holding
+        _LOCK, so no other caller in this process can slip a request in between. The 90 s
+        budget covers every wait of this call, and is checked before each wait.
         Returns the body text, or raises _Failure."""
         host = urllib.parse.urlsplit(url).hostname or ""
+        me = object()
         waited, retries = 0.0, 0
+        pending: Optional[tuple] = None          # last 429/503 (status, body) when we are retrying
         while True:
+            step = 0.0
             with _LOCK:
-                cd = self._cooldown_left(host)
-                if cd:
-                    left, st = cd
-                    raise _Failure(st, f"{host} asked us to wait (earlier HTTP "
-                                   f"{'429' if st == 'rate_limited' else '503'}); about {int(left) + 1} s left. "
+                held = self._hold_left(host, me)
+                if held and held[1]["terminal"]:
+                    left, h = held
+                    raise _Failure(h["status"], f"{host} is on hold: {h['why']}; about {int(left) + 1} s left. "
                                    "No request was sent.", retry_after=left, retry_at=_retry_at(left))
-                waited += self._throttle()
+                need = max(self._spacing_needed(), held[0] if held else 0.0)
+                if waited + need > self.wait_budget:
+                    if pending:
+                        st = "rate_limited" if pending[0] == 429 else "unavailable"
+                        raise _Failure(st, f"HTTP {pending[0]} and the 90 s wait budget is used up; gave up after "
+                                       f"{retries} request(s). Wait and try again in a few minutes.",
+                                       http_status=pending[0], retry_after=need, retry_at=_retry_at(need),
+                                       body=pending[1])
+                    left, h = held
+                    raise _Failure(h["status"], f"another request to {host} is waiting ({h['why']}) for about "
+                                   f"{int(left) + 1} s, longer than this call may wait. No request was sent.",
+                                   retry_after=left, retry_at=_retry_at(left))
+                if need:
+                    self._sleep(need)
+                    waited += need
+                self._mark_request()
                 try:
                     status, headers, raw, truncated = self._http_get(url)
                 except (URLError, TimeoutError, OSError, http.client.HTTPException) as e:
                     reason = getattr(e, "reason", e)
                     raise _Failure("error", f"network error: {type(e).__name__}: {reason}") from e
-            body = raw.decode("utf-8", errors="replace")
-            if truncated:
-                raise _Failure("error", f"truncated response (HTTP {status}): the connection closed after "
-                               f"{len(raw)} bytes", http_status=status, body=body)
-            if status in (429, 503):
-                ra = parse_retry_after(headers.get("retry-after"))
-                wait = ra if ra is not None else RETRY_WAITS[min(retries, len(RETRY_WAITS) - 1)]
-                step = max(wait, self.min_interval)   # spacing is part of the wait, not on top of it
-                if retries >= self.max_retries or not math.isfinite(step) or waited + step > self.wait_budget:
+                body = raw.decode("utf-8", errors="replace")
+                if truncated:
+                    raise _Failure("error", f"truncated response (HTTP {status}): the connection closed after "
+                                   f"{len(raw)} bytes", http_status=status, body=body)
+                if status in (429, 503):
                     st = "rate_limited" if status == 429 else "unavailable"
-                    retry_after = wait if (ra is not None and math.isfinite(wait)) else None
-                    retry_at = _retry_at(retry_after) if retry_after is not None else "unknown"
-                    cool = retry_after if retry_after is not None else NO_HEADER_COOLDOWN
-                    if cool:
-                        _SHARED["cooldown"][host] = {"until": self._clock() + cool, "status": st,
-                                                     "clock": self._clock}
-                    what = "NDL's concurrent-access limit (HTTP 429)" if status == 429 \
-                        else "service unavailable (HTTP 503)"
-                    if retry_after is not None:
-                        when = f"after about {int(math.ceil(retry_after))} s (at {retry_at})"
-                    elif ra is not None:
-                        when = "after a very long time the server asked for (time unknown)"
-                    else:
-                        when = "in a few minutes (the server gave no Retry-After)"
-                    raise _Failure(st, f"{what}; gave up after {retries + 1} request(s). Wait and try again "
-                                   f"{when}.", http_status=status, retry_after=retry_after,
-                                   retry_at=retry_at, body=body)
-                self._sleep(step)
+                    ra = parse_retry_after(headers.get("retry-after"))
+                    wait = ra if ra is not None else RETRY_WAITS[min(retries, len(RETRY_WAITS) - 1)]
+                    step = max(wait, self.min_interval)   # spacing is part of the wait, not on top of it
+                    if retries >= self.max_retries or not math.isfinite(step) or waited + step > self.wait_budget:
+                        retry_after = wait if (ra is not None and math.isfinite(wait)) else None
+                        retry_at = _retry_at(retry_after) if retry_after is not None else "unknown"
+                        if retry_after is not None:
+                            why = f"the server asked for {int(math.ceil(retry_after))} s (Retry-After)"
+                            cool = retry_after
+                        elif ra is not None:
+                            why = "the server asked for a very long wait (Retry-After too large to use)"
+                            cool = NO_HEADER_COOLDOWN
+                        else:
+                            why = (f"our client pauses {int(NO_HEADER_COOLDOWN)} s after a final HTTP {status} "
+                                   "(our choice; NDL gave no Retry-After)")
+                            cool = NO_HEADER_COOLDOWN
+                        if cool > 0:
+                            self._publish_hold(host, cool, st, True, me, why)   # before the lock is released
+                        what = "NDL's concurrent-access limit (HTTP 429)" if status == 429 \
+                            else "service unavailable (HTTP 503)"
+                        if retry_after is not None:
+                            when = f"after about {int(math.ceil(retry_after))} s (at {retry_at})"
+                        elif ra is not None:
+                            when = "after a very long time the server asked for (time unknown)"
+                        else:
+                            when = "in a few minutes (the server gave no Retry-After)"
+                        raise _Failure(st, f"{what}; gave up after {retries + 1} request(s). Wait and try again "
+                                       f"{when}.", http_status=status, retry_after=retry_after,
+                                       retry_at=retry_at, body=body)
+                    why = (f"the server asked for {int(math.ceil(wait))} s (Retry-After)" if ra is not None
+                           else f"our client backs off {int(wait)} s after HTTP {status} (our choice)")
+                    self._publish_hold(host, step, st, False, me, why)      # before the lock is released
+                    pending = (status, body)
+            if step:
+                self._sleep(step)                 # outside the lock; others see the published hold
                 waited += step
                 retries += 1
                 continue
             break
+
         if headers.get("x-amzn-waf-action"):
             raise _Failure("unavailable", "the site's web firewall asked for a browser challenge "
                            f"(HTTP {status}, x-amzn-waf-action: {headers['x-amzn-waf-action']}); "
@@ -600,7 +646,7 @@ class NDLSearch:
     def _digital(self, pid: str, **extra: Any) -> dict:
         d = {"pid": pid, "viewer": self.VIEWER.format(pid=pid),
              "manifest_to_try": self.MANIFEST.format(pid=pid)}
-        d.update({k: v for k, v in extra.items() if v})
+        d.update({k: v for k, v in extra.items() if v is not None})
         return d
 
     # ── SRU ─────────────────────────────────────────────────────
@@ -839,15 +885,25 @@ class NDLSearch:
         see = [s.get(RDF_RESOURCE) for s in it.findall("rdfs:seeAlso", NS) if s.get(RDF_RESOURCE)]
         ids = self._typed_ids(it.findall("dcterms:identifier", NS))
         pids = _dedupe([p for p in (parse_pid(u) for u in see) if p])
+        calls = [t for t in (_txt(e) for e in it.findall("dcndl:callNumber", NS)) if t]
+        # Per-copy conditions, kept on THIS entry: every accessRights value, and every
+        # dcterms:rights statement (text in any language, or a guidance URL).
+        access = _dedupe([t for t in (_txt(e) for e in it.findall("dcterms:accessRights", NS)) if t])
+        statements = []
+        for e in it.findall("dcterms:rights", NS):
+            v = _txt(e) or e.get(RDF_RESOURCE)
+            if v:
+                statements.append({"text": v, "lang": e.get(XML_LANG)} if e.get(XML_LANG) else {"text": v})
+        statements = _dedupe(statements)
         if pids:
             doi = next((u.split("doi.org/", 1)[1] for u in see if "doi.org/" in u), None)
             coll = it.find("dcndl:collection/rdf:Description/rdf:value", NS)
             r = it.find("dcndl:rights", NS)
             rights = {"uri": r.get(RDF_RESOURCE), "label": r.get(RDFS_LABEL)} if r is not None else None
             for pid in pids:
-                digital.append(self._digital(pid, item_id=token, doi=doi,
-                                             access_rights=_txt(it.find("dcterms:accessRights", NS)),
-                                             rights=rights, collection=_txt(coll)))
+                digital.append(self._digital(pid, item_id=token, doi=doi, access_rights=access,
+                                             rights=rights, rights_statements=statements,
+                                             call_numbers=calls, collection=_txt(coll)))
         agent = it.find("dcndl:holdingAgent/foaf:Agent", NS)
         other = [u for u in see if not (parse_pid(u) or "doi.org/" in u or "id.ndl.go.jp/" in u
                                         or _token_in_about(u))]
@@ -864,15 +920,16 @@ class NDLSearch:
                     code = _txt(idel)
             holdings.append({
                 "library": lib, "library_code": code,
-                "call_numbers": [t for t in (_txt(e) for e in it.findall("dcndl:callNumber", NS)) if t],
+                "call_numbers": calls,
                 "local_call_numbers": [t for t in (_txt(e) for e in it.findall("dcndl:localCallNumber", NS)) if t],
                 "availability": _txt(it.find("dcndl:availability", NS)),
+                "access_rights": access, "rights_statements": statements,
                 "notes": [t for t in (_txt(e) for e in it.findall("dcterms:description", NS)) if t],
                 "links": [{"role": "opac", "url": u} for u in other],
                 **base})
         elif not pids:
             sources.append({"links": [{"role": "source_record", "url": u} for u in other],
-                            "call_numbers": [t for t in (_txt(e) for e in it.findall("dcndl:callNumber", NS)) if t],
+                            "call_numbers": calls, "access_rights": access, "rights_statements": statements,
                             **base})
 
     def sru_all(self, query: str, page_size: int = 100, limit: int = 500, schema: str = "dcndl_v3",
@@ -1040,6 +1097,17 @@ class NDLSearch:
 
 # ── Command line ────────────────────────────────────────────────
 
+def _cond_lines(entry: dict, pad: str, access: bool = True) -> list:
+    """Per-copy access conditions and rights statements, shown in full."""
+    out = []
+    if access:
+        for a in entry.get("access_rights") or []:
+            out.append(f"{pad}access: {a}")
+    for r in entry.get("rights_statements") or []:
+        out.append(f"{pad}rights statement: {r['text']}" + (f" [{r['lang']}]" if r.get("lang") else ""))
+    return out
+
+
 def _fmt_item(i: int, it: dict, full: bool = False) -> str:
     title = it.get("title") or "(no title)"
     head = f"{i}. {title}" + (f"  [{it['title_reading']}]" if it.get("title_reading") else "")
@@ -1078,7 +1146,7 @@ def _fmt_item(i: int, it: dict, full: bool = False) -> str:
             if pv.get("table_terms") and et.get("basis") != "provider_table":
                 lines.append(f"   provider table says: {pv['table_terms']['text']}")
             for n in et.get("notes") or []:
-                lines.append(f"   note ({n['note']}): {n['text'][:200]} <{n['url']}>")
+                lines.append(f"   note ({n['note']}): {n['text']} <{n['url']}>")
     if full:
         if it.get("holdings") is None and it.get("holdings_note"):
             lines.append(f"   holdings: {it['holdings_note']}")
@@ -1096,6 +1164,7 @@ def _fmt_item(i: int, it: dict, full: bool = False) -> str:
                 if h.get("availability"):
                     bits.append(h["availability"])
                 lines.append("    - " + " | ".join(bits))
+                lines.extend(_cond_lines(h, "      "))
                 for l in h.get("links", []):
                     lines.append(f"      {l['role']}: {l['url']}")
             if it.get("source_records"):
@@ -1104,13 +1173,20 @@ def _fmt_item(i: int, it: dict, full: bool = False) -> str:
                     nm = s.get("repository_name") or s.get("repository_no")
                     extra = " · ".join(f"{d['type']} {d['value']}" for d in s.get("identifiers", []))
                     lines.append(f"    - {nm}: {s.get('item_id')}" + (f" ({extra})" if extra else ""))
+                    for c in s.get("call_numbers") or []:
+                        lines.append(f"      call no. {c}")
+                    lines.extend(_cond_lines(s, "      "))
                     for l in s.get("links", []):
                         lines.append(f"      {l['role']}: {l['url']}")
     for d in it.get("digital_copies") or []:
-        extra = f" ({d['access_rights']})" if d.get("access_rights") else ""
+        extra = f" ({'; '.join(d['access_rights'])})" if d.get("access_rights") else ""
         if d.get("rights"):
             extra += f" [item rights: {d['rights'].get('label') or d['rights'].get('uri')}]"
         lines.append(f"   digital copy: PID {d['pid']}{extra} -> manifest {d['pid']} to check IIIF")
+        if full:
+            for c in d.get("call_numbers") or []:
+                lines.append(f"      call no. {c}")
+            lines.extend(_cond_lines(d, "      ", access=False))
     return "\n".join(lines)
 
 

@@ -1,0 +1,80 @@
+<searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/">
+  <version>1.2</version>
+  <numberOfRecords>1</numberOfRecords>
+  <extraResponseData>
+    <facets>
+      <lst name="REPOSITORY_NO">
+        <int name="R100000092">1</int>
+      </lst>
+      <lst name="NDC">
+      </lst>
+      <lst name="ISSUED_DATE">
+        <int name="1867">1</int>
+      </lst>
+      <lst name="LIBRARY">
+      </lst>
+    </facets>
+  </extraResponseData>
+  <records>
+    <record>
+      <recordSchema>info:srw/schema/1/dc-v1.1</recordSchema>
+      <recordPacking>xml</recordPacking>
+      <recordData>
+        <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/" xmlns:foaf="http://xmlns.com/foaf/0.1/" xmlns:owl="http://www.w3.org/2002/07/owl#">
+          <dcndl:BibAdminResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000092-I2324_418254">
+            <dcterms:description>type : book</dcterms:description>
+            <dcndl:bibRecordCategory>R100000092</dcndl:bibRecordCategory>
+            <dcndl:rights rdf:resource="https://creativecommons.org/publicdomain/zero/1.0/" rdfs:label="CC0"/>
+            <dcndl:record rdf:resource="https://ndlsearch.ndl.go.jp/books/R100000092-I2324_418254#material"/>
+            <dcterms:provenance>
+              <rdf:Description rdf:about="https://catalog.lib.kyushu-u.ac.jp/">
+                <foaf:name xml:lang="ja">九大コレクション</foaf:name>
+                <foaf:name xml:lang="en">Kyushu University Collections</foaf:name>
+                <dcndl:transcription>キュウダイコレクション</dcndl:transcription>
+                <dcterms:contributor>九州大学附属図書館</dcterms:contributor>
+                <dcndl:bibRecordCategory>R100000092</dcndl:bibRecordCategory>
+              </rdf:Description>
+            </dcterms:provenance>
+          </dcndl:BibAdminResource>
+          <dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/R100000092-I2324_418254#material">
+            <dcterms:title>愛謂編　上</dcterms:title>
+            <dc:title>
+              <rdf:Description>
+                <rdf:value>愛謂編　上</rdf:value>
+              </rdf:Description>
+            </dc:title>
+            <dcterms:creator>
+              <foaf:Agent>
+                <foaf:name>蒲生済助</foaf:name>
+              </foaf:Agent>
+            </dcterms:creator>
+            <dc:creator>蒲生済助</dc:creator>
+            <dcterms:date>慶応3丁卯</dcterms:date>
+            <dcterms:date>1867</dcterms:date>
+            <dcterms:issued rdf:datatype="http://purl.org/dc/terms/W3CDTF">1867</dcterms:issued>
+            <dcterms:description>思想／儒学</dcterms:description>
+            <dcterms:language rdf:datatype="http://purl.org/dc/terms/ISO639-2">jpn</dcterms:language>
+            <dcndl:materialType rdf:resource="http://ndl.go.jp/ndltype/JapaneseClassicalBook" rdfs:label="和古書"/>
+            <dcterms:spatial>村松藩</dcterms:spatial>
+            <dcterms:audience>一般</dcterms:audience>
+            <dcndl:record rdf:resource="https://ndlsearch.ndl.go.jp/books/R100000092-I2324_418254#item"/>
+          </dcndl:BibResource>
+          <dcndl:Item rdf:about="https://ndlsearch.ndl.go.jp/books/R100000092-I2324_418254#item">
+            <rdfs:seeAlso rdf:resource="http://hdl.handle.net/2324/418254"/>
+            <dcndl:collection>
+              <rdf:Description>
+                <rdf:value>九大コレクション貴重資料</rdf:value>
+              </rdf:Description>
+            </dcndl:collection>
+            <dcndl:materialType rdf:resource="http://ndl.go.jp/ndltype/JapaneseClassicalBook" rdfs:label="和古書"/>
+            <dcterms:rights>本資料の二次利用には事前の利用申請が必要です</dcterms:rights>
+            <dcterms:rights>Advance application is required to reuse the material</dcterms:rights>
+            <dcterms:rights>https://www.lib.kyushu-u.ac.jp/ja/services/visitors/copyright-guidance</dcterms:rights>
+            <dcterms:rights>https://www.lib.kyushu-u.ac.jp/en/services/visitors/copyright-guidance</dcterms:rights>
+          </dcndl:Item>
+        </rdf:RDF>
+      </recordData>
+      <recordPosition>1</recordPosition>
+    </record>
+  </records>
+</searchRetrieveResponse>
