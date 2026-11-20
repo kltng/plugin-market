@@ -195,10 +195,12 @@ api.search("儒学", type="researchers")            # goes to /opensearch/v2/res
 api.library("FA001007")
 ```
 
-Every result is a plain dict, and the appid never appears in it (it is masked as `appid=***` and removed from links).
+Every result is a plain dict, and the appid never appears in it: it is masked as `appid=***` in text and removed from every link, including links you pass in (for example in a `summary`). Dict keys and the fixed values of `status`, `source` and `role` are never changed by this masking.
 
-- `search`, `books_search`, `holders` and `library` return `{status, total, start, count, items, request_url, source}`, plus `error`, `retry_after`, `retry_at` on failure and `raw` with `raw=True`. `status` is one of `ok`, `zero`, `unavailable`, `rate_limited`, `error`. Invalid arguments (for example `count=500`) also give this envelope, with `status: "error"`, and no request is sent. `holders` always has `start: 1` (it is not paged).
-- `record` and `book` return `{status, item, source, request_url, ...}`; a malformed CRID or NCID raises `ValueError` before any request.
+- `search`, `books_search`, `holders` and `library` always return `{status, total, start, count, items, request_url, source}`. `status` is one of `ok`, `zero`, `unavailable`, `rate_limited`, `error`. On failure `total` and `start` are `null`, `count` is 0 and `items` is empty.
+  - Present only sometimes: `error` (every failure), `http_status` (failures that got an HTTP answer), `retry_after` and `retry_at` (only after 429/503), `raw` (only with `raw=True`). `holders` also has `ncid`, and on success `filters` and `holdings_summary`; its `start` is 1 on success (it is not paged).
+  - Invalid arguments (for example `count=500`, or `ncid=` for a type other than books) give `status: "error"`, and no request is sent. `extra={...}` adds other NII parameters, but it is checked together with the normal ones: `appid` is refused, `format` may only be `json`, `count`/`start` must be whole numbers, and books-only fields (`isFullTitle`, `ncid`, `fano`, `category`) are refused for other types.
+- `book` always returns `{status, item, source, request_url}`; `item` is `null` on failure, and `holdings_summary` is present on success. `record` always returns `{status, item, source, request_url}`, with `error` on failure and `note`, `fallback_search`, `fallback` only when they apply. A malformed CRID or NCID raises `ValueError` before any request.
 - Every item has `source_id`, `title`, `creators`, `date` (or `null`), `identifiers` (typed, all strings), `links`, `provider` and `status`. Library rows (from `holders`, `library` and the `holdings` of `book`) also have `library_id` and `name`, and their identifier is typed `FANO`. Books records add `title_reading` and `title_reading_language` (`ja-hrkt` kana, `ko` hangul, …); Research hits add `subjects` when the record has them.
 - Link roles: `permalink` (the page for people), `record_json` (the record's JSON-LD), `source_record` (the record in the source database, e.g. NDL Search, KAKEN, NDL Digital Collections), `opac` (a library's own catalogue), `library_json` (CiNii's JSON about a library).
 

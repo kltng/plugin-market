@@ -68,6 +68,8 @@ class Base(unittest.TestCase):
                 if pred(url):
                     r = resp.pop(0) if isinstance(resp, list) and len(resp) > 1 else (
                         resp[0] if isinstance(resp, list) else resp)
+                    if callable(r) and not isinstance(r, Exception):
+                        r = r(url)
                     if isinstance(r, Exception):
                         raise r
                     status, headers, body = r
@@ -94,6 +96,21 @@ class Base(unittest.TestCase):
 
 
 OK = lambda body: (200, {"Content-Type": "application/json"}, body)  # noqa: E731
+
+
+def ECHO(name: str):
+    """A recorded answer whose channel @id is the URL actually requested.
+
+    Use it when a fixture recorded on one endpoint (e.g. /opensearch/articles) is
+    served to another of the same kind (e.g. /opensearch/all) in a test about something else.
+    """
+    def respond(url: str):
+        d = json.loads(sample(name))
+        (d["@graph"][0] if "@graph" in d else d)["@id"] = url
+        return OK(json.dumps(d, ensure_ascii=False))
+    return respond
+
+
 CHALLENGE = (202, {"x-amzn-waf-action": "challenge", "Content-Length": "0"}, "")
 
 
@@ -155,7 +172,7 @@ class TestSearch(Base):
         self.assertEqual(cr.identifier(it, "KAKEN_RESEARCHERS"), "70708031")
 
     def test_v1_all_is_default_and_v2_flag(self):
-        self.route("/opensearch/", OK(sample("research_articles_zero.json")))
+        self.route("/opensearch/", ECHO("research_articles_zero.json"))
         c = self.client()
         c.search("儒学")
         c.search("儒学", v2=True)
@@ -173,7 +190,7 @@ class TestSearch(Base):
         self.assertEqual(len(self.calls), 1)
 
     def test_filter_rules(self):
-        self.route("/opensearch/", OK(sample("research_articles_zero.json")))
+        self.route("/opensearch/", ECHO("research_articles_zero.json"))
         bad = self.client().search(type="articles", title="儒学", full_title=True)
         self.assertEqual(bad["status"], "error")
         self.assertEqual(self.calls, [])
@@ -212,7 +229,7 @@ class TestSearch(Base):
 
 class TestRetry(Base):
     def test_429_with_retry_after_seconds_then_ok(self):
-        self.route("/opensearch/all", (429, {"Retry-After": "7"}, ""), OK(sample("research_articles_title.json")))
+        self.route("/opensearch/all", (429, {"Retry-After": "7"}, ""), ECHO("research_articles_title.json"))
         res = self.client().search("儒学")
         self.assertEqual(res["status"], "ok")
         self.assertEqual(self.sleeps, [7.0])
@@ -245,12 +262,12 @@ class TestRetry(Base):
     def test_retry_after_http_date(self):
         when = datetime.now(timezone.utc) + timedelta(seconds=30)
         self.route("/opensearch/all", (429, {"Retry-After": email.utils.format_datetime(when, usegmt=True)}, ""),
-                   OK(sample("research_articles_title.json")))
+                   ECHO("research_articles_title.json"))
         self.assertEqual(self.client().search("儒学")["status"], "ok")
         self.assertTrue(25 <= self.sleeps[0] <= 31, self.sleeps)
 
     def test_invalid_retry_after_treated_as_absent(self):
-        self.route("/opensearch/all", (429, {"Retry-After": "soon-ish"}, ""), OK(sample("research_articles_title.json")))
+        self.route("/opensearch/all", (429, {"Retry-After": "soon-ish"}, ""), ECHO("research_articles_title.json"))
         self.client().search("儒学")
         self.assertEqual(self.sleeps, [5.0])
         self.assertIsNone(cr.parse_retry_after("-5"))
@@ -267,7 +284,7 @@ class TestRetry(Base):
         t = [100.0]
         c = cr.CiNiiClient(appid="", min_interval=1.0, sleep=lambda s: (self.sleeps.append(s), t.__setitem__(0, t[0] + s)),
                            clock=lambda: t[0], stderr=self.err)
-        self.route("/opensearch/all", OK(sample("research_articles_zero.json")))
+        self.route("/opensearch/all", ECHO("research_articles_zero.json"))
         c.search("a")
         c.search("b")
         self.assertEqual(self.sleeps, [1.0])
@@ -298,7 +315,7 @@ class TestRecord(Base):
 
     def test_title_fallback_reused_only_if_same_crid(self):
         self.route("/crid/", CHALLENGE)
-        self.route("/opensearch/all", OK(sample("research_articles_title.json")))
+        self.route("/opensearch/all", ECHO("research_articles_title.json"))
         ok = self.client().record("1520572357593323264", title="経済倫理と儒学")
         self.assertEqual(ok["item"]["title"], "経済倫理と儒学")
         self.assertIn("title search", ok["item"]["summary_source"])
@@ -419,8 +436,8 @@ class TestBooksAndHoldings(Base):
 class TestAppid(Base):
     def test_appid_sent_and_masked_everywhere(self):
         body = sample("research_articles_title.json").replace("count=1", f"count=1&appid={APPID}")
-        self.route("/opensearch/all", OK(body))
-        res = self.client(appid=APPID).search("儒学", raw=True)
+        self.route("/opensearch/articles", OK(body))
+        res = self.client(appid=APPID).search("儒学", type="articles", raw=True)
         self.assertEqual(self.qs()["appid"], APPID)
         dumped = json.dumps(res, ensure_ascii=False)
         self.assertNotIn(APPID, dumped)
@@ -434,7 +451,7 @@ class TestAppid(Base):
         self.assertNotIn(APPID, json.dumps(res))
 
     def test_no_appid_one_note_and_request_sent(self):
-        self.route("/opensearch/", OK(sample("research_articles_zero.json")))
+        self.route("/opensearch/", ECHO("research_articles_zero.json"))
         c = self.client()
         c.search("a")
         c.search("b")
@@ -449,7 +466,7 @@ class TestAppid(Base):
         old = os.environ.get(cr.APPID_ENV)
         os.environ[cr.APPID_ENV] = "  " + APPID + " "
         try:
-            self.route("/opensearch/all", OK(sample("research_articles_zero.json")))
+            self.route("/opensearch/all", ECHO("research_articles_zero.json"))
             cr.CiNiiClient(min_interval=0, sleep=self.sleeps.append, stderr=self.err).search("x")
             self.assertEqual(self.qs()["appid"], APPID)
         finally:
@@ -551,6 +568,7 @@ class TestReviewR1(Base):
         d = json.loads(sample("research_articles_title.json"))
         d["items"][0]["link"]["@id"] += "?appid=" + APPID
         d["items"][0]["dc:source"] = [{"@id": "https://example.invalid/item?appid=" + APPID}]
+        d["@id"] = "https://cir.nii.ac.jp/opensearch/all?q=x"
         self.route("/opensearch/all", OK(json.dumps(d, ensure_ascii=False)))
         for flags in ([], ["--raw"], ["--json"], ["--json", "--raw"]):
             code, out, err = self.run_cli("search", "儒学", *flags)
@@ -590,7 +608,7 @@ class TestReviewR1(Base):
                      (429, {"Retry-After": "999"}, "")):
             self.calls.clear(); self.routes.clear()
             self.route("/crid/", resp)
-            self.route("/opensearch/", OK(sample("research_articles_zero.json")))
+            self.route("/opensearch/", ECHO("research_articles_zero.json"))
             self.route("/ncid/", OK(sample("books_ncid_BN03966690_trimmed.json")))
             r1 = self.client().record("123", title="x")
             self.assertEqual(len(self.calls), 1, resp[0])
@@ -633,7 +651,7 @@ class TestReviewR1(Base):
         def sleep(s):
             self.sleeps.append(s)
             t[0] += s
-        self.route("/opensearch/all", OK(sample("research_articles_zero.json")))
+        self.route("/opensearch/all", ECHO("research_articles_zero.json"))
         a = cr.CiNiiClient(appid="", min_interval=1.0, sleep=sleep, clock=clock, stderr=self.err)
         b = cr.CiNiiClient(appid="", min_interval=1.0, sleep=sleep, clock=clock, stderr=self.err)
         a.search("x")
@@ -762,7 +780,8 @@ class TestReviewR1(Base):
             self.assertEqual(row["identifiers"][0]["type"], "FANO")
 
     def test_15_zero_holders_start_and_text(self):
-        zero = json.dumps({"@graph": [{"opensearch:totalResults": 0, "items": []}]})
+        zero = json.dumps({"@graph": [{"@id": "https://cir.nii.ac.jp/opensearch/holder?ncid=AA1258552X",
+                                       "opensearch:totalResults": 0, "items": []}]})
         self.route("/opensearch/holder", OK(zero))
         res = self.client().holders("AA1258552X", year="1800")
         self.assertEqual((res["status"], res["start"], res["count"]), ("zero", 1, 0))
@@ -777,6 +796,168 @@ class TestReviewR1(Base):
         for key in ("status", "total", "start", "count", "items", "error"):
             self.assertIn(key, res)
         self.assertEqual(self.calls, [])
+
+
+class TestReviewR2(Base):
+    """Adversarial tests from code review r2. Each one failed on commit 39d0d15."""
+
+    def research_body(self, path: str, **changes) -> str:
+        d = json.loads(sample("research_articles_title.json"))
+        d["@id"] = f"https://cir.nii.ac.jp{path}?q=x&format=json"
+        d.update(changes)
+        return json.dumps(d, ensure_ascii=False)
+
+    # HIGH: an answer from the wrong endpoint is never accepted
+    def test_wrong_endpoint_substitutions(self):
+        c = self.client()
+        cases = [
+            (lambda: c.holders("AA1258552X"), "/opensearch/holder", sample("books_search_issn.json")),
+            (lambda: c.books_search(issn="13457977"), "/books/opensearch/search",
+             sample("research_holder_AA1258552X_year2005_issue6.json")),
+            (lambda: c.holders("AA1258552X"), "/opensearch/holder", sample("research_library_FA001007.json")),
+            (lambda: c.library("FA001007"), "/opensearch/library",
+             sample("research_holder_AA1258552X_year2005_issue6.json")),
+            (lambda: c.search("x", type="articles"), "/opensearch/articles",
+             self.research_body("/opensearch/articles", **{"opensearch:totalResults": 0})),   # total 0 + a row
+            (lambda: c.search("x", type="articles"), "/opensearch/articles",
+             json.dumps({"@id": "https://cir.nii.ac.jp/opensearch/articles?q=x",
+                         "opensearch:totalResults": 3})),                                 # rows missing
+            (lambda: c.search("x"), "/opensearch/all", sample("research_articles_title.json")),  # other path
+        ]
+        for call, route, body in cases:
+            self.routes.clear()
+            self.route(route, OK(body))
+            res = call()
+            self.assertEqual(res["status"], "error", route)
+            self.assertIn("unexpected response shape", res["error"])
+
+    def test_wrong_record_ids(self):
+        for body in ({"@id": 123}, {"@id": "https://ci.nii.ac.jp/library/123"}, {"@id": "https://cir.nii.ac.jp/crid/999"}):
+            self.routes.clear()
+            self.route("/crid/", OK(json.dumps(body)))
+            res = self.client().record("123")
+            self.assertEqual(res["status"], "error", body)
+        self.routes.clear()
+        self.route("/ncid/", OK(json.dumps({"@graph": [{"@id": "https://ci.nii.ac.jp/library/BN03966690"}]})))
+        self.assertEqual(self.client().book("BN03966690")["status"], "error")
+
+    def test_books_zero_and_past_end_without_items(self):
+        self.route("p=2", OK(sample("books_search_past_end.json")))
+        self.route("/books/opensearch/search", OK(sample("books_search_zero.json")))
+        zero = self.client().books_search(title="CiNiiRoundTwoNoSuchBook640739", count=1)
+        self.assertEqual((zero["status"], zero["total"], zero["count"]), ("zero", 0, 0))
+        past = self.client().books_search(issn="13457977", count=1, p=2)
+        self.assertEqual((past["status"], past["total"], past["count"]), ("ok", 1, 0))
+
+    # MEDIUM: another client cannot push a retry past the budget
+    def test_budget_with_second_client(self):
+        t = [0.0]
+        clock = lambda: t[0]  # noqa: E731
+        a_sleeps = []
+        b = cr.CiNiiClient(appid="", sleep=lambda s: t.__setitem__(0, t[0] + s), clock=clock, stderr=self.err)
+
+        def a_sleep(s):
+            a_sleeps.append(s)
+            t[0] += s
+            if s == 90:
+                b.search("y")              # B sends just when A's wait ends
+        a = cr.CiNiiClient(appid="", sleep=a_sleep, clock=clock, stderr=self.err)
+        self.route("/opensearch/all", (429, {"Retry-After": "90"}, "busy"),
+                   ECHO("research_articles_zero.json"), ECHO("research_articles_zero.json"))
+        res = a.search("x", raw=True)
+        self.assertEqual(res["status"], "rate_limited")
+        self.assertEqual(a_sleeps, [90.0])
+        self.assertLessEqual(sum(a_sleeps), 90.0)
+        self.assertEqual(len(self.calls), 2)          # A once, B once; A did not retry
+        self.assertEqual(res["raw"], "busy")
+
+    # MEDIUM: Retry-After parsing
+    def test_retry_after_parsing(self):
+        self.route("/opensearch/all", (429, {"Retry-After": "9" * 5000}, ""))
+        res = self.client().search("x")
+        self.assertEqual((res["status"], res["retry_after"], res["retry_at"]), ("rate_limited", None, "unknown"))
+        self.routes.clear(); self.calls.clear()
+        self.route("/opensearch/all", (429, {"Retry-After": "²"}, ""), ECHO("research_articles_zero.json"))
+        self.assertEqual(self.client().search("x")["status"], "zero")
+        self.assertEqual(self.sleeps, [5.0])                      # invalid syntax → ordinary backoff
+        self.routes.clear()
+        self.route("/opensearch/all", (503, {"Retry-After": "1000000001"}, ""))
+        res = self.client().search("x")
+        self.assertEqual(res["status"], "unavailable")
+        self.assertEqual(res["retry_after"], 1000000001.0)        # representable date kept
+        self.assertNotEqual(res["retry_at"], "unknown")
+        self.assertIsNone(cr.parse_retry_after("٣"))         # non-ASCII digit
+        self.assertIsNone(cr.parse_retry_after("1_0"))
+
+    # MEDIUM: redaction keeps the schema; caller links lose appid
+    def test_redaction_keeps_schema(self):
+        self.route("/opensearch/all", (403, {}, "Refused"))
+        for placeholder in ("status", "error"):
+            res = self.client(appid=placeholder).search("x")
+            self.assertEqual(res["status"], "error")
+            self.assertIn("error", res)
+            self.assertIn("http_status", res)
+            self.assertNotIn("***", list(res))
+
+    def test_caller_link_loses_appid(self):
+        self.route("/crid/", (403, {}, ""))
+        summary = {"source_id": "123", "links": [{"role": "permalink",
+                                                  "url": f"https://cir.nii.ac.jp/crid/123?appid={APPID}&l=en"}]}
+        res = self.client(appid=APPID).record("123", summary=summary)
+        urls = [l["url"] for l in res["item"]["links"]]
+        self.assertTrue(all("appid" not in u for u in urls), urls)
+        self.assertIn("https://cir.nii.ac.jp/crid/123?l=en", urls)
+
+    # MEDIUM: extra is validated after merging
+    def test_extra_merged_validation(self):
+        self.route("/opensearch/", ECHO("research_articles_zero.json"))
+        c = self.client()
+        for extra in ({"isFullTitle": "true"}, {"count": "1_0"}, {"start": "²"}, {"ncid": "BN03966690"}):
+            self.assertEqual(c.search("x", type="articles", extra=extra)["status"], "error", extra)
+        self.assertEqual(c.search("x", ncid="BN03966690")["status"], "error")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(c.search("x", type="articles", extra={"format": "json", "count": "10"})["status"], "zero")
+        self.assertEqual((self.qs()["format"], self.qs()["count"]), ("json", "10"))
+        self.assertEqual(c.search("x", type="articles", extra={"format": "rss"})["status"], "error")
+
+    # MEDIUM: a failed fallback search keeps its own status and deadline
+    def test_fallback_search_deadline(self):
+        self.route("/crid/", CHALLENGE)
+        self.route("/opensearch/all", (429, {"Retry-After": "120"}, ""))
+        res = self.client().record("123", title="x")
+        self.assertEqual(res["status"], "unavailable")              # the detail status
+        fs = res["fallback_search"]
+        self.assertEqual((fs["status"], fs["retry_after"], fs["matched"]), ("rate_limited", 120.0, False))
+        self.assertIn("retry_at", fs)
+        self.assertNotIn("found no hit", res["note"])
+        self.assertIn("could not check", res["note"])
+
+    def test_failed_ncid_fallback_keeps_deadline(self):
+        hit = cr.CiNiiClient.normalise_research_hit({
+            "@id": "https://cir.nii.ac.jp/crid/123", "dc:identifier": [{"@type": "cir:NCID", "@value": "BN03966690"}]})
+        self.route("/crid/", CHALLENGE)
+        self.route("/ncid/", (503, {"Retry-After": "300"}, ""))
+        fb = self.client().record("123", summary=hit)["fallback"]
+        self.assertEqual((fb["status"], fb["retry_after"], fb["item"]), ("unavailable", 300.0, None))
+
+    # LOW: failure contract
+    def test_book_failure_has_item_none(self):
+        self.route("/ncid/", (403, {}, ""))
+        res = self.client().book("BN03966690")
+        self.assertIn("item", res)
+        self.assertIsNone(res["item"])
+
+    def test_truncated_error_body_keeps_status(self):
+        import http.client
+
+        class CutOff(io.BytesIO):
+            def read(self, *unused):
+                raise http.client.IncompleteRead(b"part", 5)
+        err = HTTPError("https://cir.nii.ac.jp/opensearch/all", 503, "x", {"Retry-After": "120"}, CutOff())
+        self.route("/opensearch/all", err)
+        res = self.client().search("x", raw=True)
+        self.assertEqual((res["status"], res["retry_after"], res["raw"]), ("unavailable", 120.0, "part"))
+        self.assertIn("cut off", res["error"])
 
 
 if __name__ == "__main__":

@@ -108,7 +108,14 @@ Item fields (all optional; lists may be single values):
 | `dc:subject` | list of keywords (the KAKEN project 24K00001 has 12) | `subjects` (list of strings) |
 | `description`, `ndl:degreeName`, `ndl:dissertationNumber` | | kept when present |
 
-**Shape check.** The client accepts an answer only if it is a JSON object with a whole-number `opensearch:totalResults` and an `items` list of objects (top level for Research search; inside `@graph[0]` for Books search, holder and library). Anything else — `null`, `[]`, `{"error": ...}`, or another endpoint's JSON — gives `status: "error"` with `unexpected response shape`, never a false `ok`. A record (`/crid/…json`, `/ncid/…json`) must carry the requested CRID or NCID.
+**Shape check (per endpoint).** The client accepts a search answer only if all of these hold:
+- it is a JSON object, with the channel at the top level (Research search) or in `@graph[0]` (Books search, holder, library);
+- the channel's own `@id` points to the endpoint that was asked: `cir.nii.ac.jp/opensearch/<type>` (or `/opensearch/v2/<type>`), `ci.nii.ac.jp/books/opensearch/search`, `cir.nii.ac.jp/opensearch/holder` or `cir.nii.ac.jp/opensearch/library`;
+- `opensearch:totalResults` is a whole number, and there are never more rows than the total;
+- every row `@id` has the right ID type: a CRID page (`cir.nii.ac.jp/crid/<digits>`) for Research search, an NCID page (`ci.nii.ac.jp/ncid/<NCID>`) for Books search, a library page (`ci.nii.ac.jp/library/FA…`) for holder and library;
+- `items` is a list of objects. One real exception: CiNii Books zero-hit and past-the-end pages have **no** `items` key and `opensearch:itemsPerPage` `"0"` (live, reviewer, 2026-11-20; samples `books_search_zero.json`, `books_search_past_end.json`); these count as zero rows. Missing `items` with a positive total is otherwise an error.
+
+Anything else — `null`, `[]`, `{"error": ...}`, or another endpoint's JSON (for example a Books ISSN answer given to the holder call) — gives `status: "error"` with `unexpected response shape`, never a false `ok`. A record must have a text `@id` that is the requested CRID page (`cir.nii.ac.jp/crid/<CRID>`; NII's documented example uses `test.cir.nii.ac.jp`) or the requested NCID page (`ci.nii.ac.jp/ncid/<NCID>`).
 
 ## 3. One full record (`/crid/<CRID>.json`)
 
@@ -193,9 +200,11 @@ Response [live]: `@graph[0]` is the channel: `opensearch:totalResults` (string, 
 
 - Research: `count` ≤ 200, `start` ≤ 10000 [docs]; positions after 10000 cannot be reached.
 - NII publishes no request rate. Its registration page warns that "huge accesses in short time which affect other users may be blocked without notice". [docs] The client waits ≥ 1 s between its own requests (our choice), never runs requests in parallel, and cannot control other users on the same network (for example a whole workshop room behind one address).
-- One request at a time: all clients in one Python process share one lock and one "last request" time, so threads and several clients still send requests one by one, ≥ 1 s apart.
-- Retry policy (client): only on 429 and 503. First request + up to 3 retries. Wait = `Retry-After` (seconds or HTTP date) when valid, else 5, 15, 45 s. Total wait budget 90 s, **including** the 1 s spacing; if the next wait would pass it, stop: 429 → `rate_limited` with `retry_after`/`retry_at`; 503 → `unavailable`. A `Retry-After` too large to use (over 10^9 s) counts as "longer than the budget": `retry_after` is `null` and `retry_at` is `"unknown"`. With `raw=True` the final 429/503 body is kept (masked). A cut-off answer (`IncompleteRead`) or a network error gives `status: "error"`. We did not see a 429 or 503 from CiNii on 2026-11-20.
-- `record` fetches more (a title/DOI search, the CiNii Books record) **only** after the firewall challenge. After 429, 503, 403 or another error it returns at once.
+- One request at a time: all clients in one Python process share one lock and one "last request" time, so threads and several clients still send requests one by one, ≥ 1 s apart. The spacing is measured with the client's clock. All default clients share `time.monotonic`. If you inject your own `clock=` (tests), spacing is shared only among clients given **the same clock object**; two separate bound-method lookups such as `clock.now` and `clock.now` count as different clocks.
+- Retry policy (client): only on 429 and 503. First request + up to 3 retries. Wait = `Retry-After` (seconds or HTTP date) when valid, else 5, 15, 45 s. Total wait budget 90 s, **including** the 1 s spacing. Before each retry the client checks the remaining budget under the shared lock, so a request by another client during the wait cannot push it past 90 s. If the next wait would pass the budget, it stops: 429 → `rate_limited`; 503 → `unavailable`; both with `retry_after` (seconds) and `retry_at` (ISO time).
+- `Retry-After` is read as ASCII decimal seconds (`[0-9]+`) or an HTTP date. Any other text (for example `²` or `1_0`) is ignored and the normal 5/15/45 s backoff is used. A deadline that can be written as a date is kept even when it is far beyond the budget (`Retry-After: 1000000001` → `retry_after` 1000000001, a `retry_at` in 2058). A number longer than 12 digits, or a date that cannot be represented, gives `retry_after: null` and `retry_at: "unknown"`.
+- With `raw=True` the final 429/503 body is kept (masked). If an error body is cut off, the client keeps its HTTP status and `Retry-After`, keeps the part that arrived, and adds "The response body was cut off." to `error`. A cut-off successful answer (`IncompleteRead`) or a network error gives `status: "error"`. We did not see a 429 or 503 from CiNii on 2026-11-20.
+- `record` fetches more (a title/DOI search, the CiNii Books record) **only** after the firewall challenge. After 429, 503, 403 or another error it returns at once. The top-level `status` is always the detail request's status. The extra requests report separately: `fallback_search` = `{by: title|doi, status, matched, error?, retry_after?, retry_at?, request_url, source}` and `fallback` = `{source: cinii_books_ncid, status, item (or null), error?, retry_after?, retry_at?}`. If the fallback search failed, `note` says the CRID could not be checked; it never says "found no hit".
 - `學`/`学`: Research `q=儒學` and `q=儒学` → both 4551 with the same first CRID; Books `日本儒學年表` / `日本儒学年表` → both 3 with the same first two NCIDs (reviewer, same day). This compares totals and the first hits only, not every record. [live]
 
 ## 8. CiNii Books → CiNii Research merger
@@ -214,6 +223,7 @@ Real responses recorded on 2026-11-20 (JST), no appid. Use them to practise offl
 | `research_dissertations.json` | `/opensearch/dissertations?q=儒学&count=1&format=json` |
 | `books_search_p1.json`, `books_search_p2.json` | Books `search?q=日本儒學年表&count=2&format=json` (`&p=2`) |
 | `books_search_issn.json` | Books `search?issn=13457977&count=1&format=json` |
+| `books_search_zero.json`, `books_search_past_end.json` | Books zero-hit title search and `issn=13457977&p=2&count=1` (no `items` key); recorded by the code reviewer on 2026-11-20 |
 | `books_ncid_AA12583160_trimmed.json` | `/ncid/AA12583160.json` (Korean journal: `ko` title reading, `prism:publicationDate: [null]`; from the code reviewer's live capture on 2026-11-20, 2 owners kept) |
 | `books_ncid_BN03966690_trimmed.json` | `/ncid/BN03966690.json` (6 of 50 owners kept, incl. a repeated ID and two without OPAC) |
 | `research_holder_BN03966690_trimmed.json` | `/opensearch/holder?ncid=BN03966690&format=json` (4 of 50 kept) |

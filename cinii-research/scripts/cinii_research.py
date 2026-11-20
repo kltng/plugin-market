@@ -57,7 +57,7 @@ ALL_TYPES = V1_TYPES + V2_ONLY_TYPES
 RETRY_WAITS = (5.0, 15.0, 45.0)   # used when the server gives no valid Retry-After
 MAX_RETRIES = 3                   # retries after the first request (429 and 503 only)
 WAIT_BUDGET = 90.0                # total seconds (retry waits + spacing waits) in one call
-MAX_RETRY_AFTER = 10 ** 9         # larger Retry-After values are treated as "too long to wait"
+MAX_RETRY_DIGITS = 12             # longer Retry-After numbers cannot be a real date: "too long to wait"
 
 EMPTY_MSG = "empty response, cause unknown"
 
@@ -75,18 +75,23 @@ class _ShapeError(Exception):
 # ── small helpers ───────────────────────────────────────────────
 
 def parse_retry_after(value: Optional[str], now: Optional[datetime] = None) -> Optional[float]:
-    """Seconds to wait from a Retry-After header (seconds or HTTP date).
+    """Seconds to wait from a Retry-After header (ASCII decimal seconds or HTTP date).
 
-    None if absent or invalid; math.inf if too large to use.
+    None if absent or invalid (then the normal backoff is used); math.inf if the
+    number is too long to be any representable date.
     """
     if value is None:
         return None
     v = str(value).strip()
     if not v:
         return None
-    if v.isdigit():
-        n = int(v)
-        return math.inf if n > MAX_RETRY_AFTER else float(n)
+    if re.fullmatch(r"[0-9]+", v):
+        digits = v.lstrip("0") or "0"
+        if len(digits) > MAX_RETRY_DIGITS:     # compare by length: never convert huge strings
+            return math.inf
+        return float(int(digits))
+    if not v.isascii():
+        return None
     try:
         when = email.utils.parsedate_to_datetime(v)
     except (TypeError, ValueError, IndexError, OverflowError):
@@ -186,12 +191,14 @@ def _last_segment(url: Optional[str]) -> Optional[str]:
 
 
 def _to_int(value: Any) -> Optional[int]:
+    """Whole number from an int or a string of ASCII digits ("1_0", "²", "-1" → None)."""
     if isinstance(value, bool):
         return None
-    try:
-        return int(str(value).strip())
-    except (TypeError, ValueError):
-        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[0-9]+", value.strip()):
+        return int(value.strip())
+    return None
 
 
 def _add_link(links: list, role: str, url: Optional[str]) -> None:
@@ -307,29 +314,44 @@ class CiNiiClient:
         """Hide the appid in one piece of text (URLs, errors, raw bodies)."""
         return _mask_text(text, self._appid) if isinstance(text, str) else text
 
-    def sanitize(self, obj: Any) -> Any:
-        """Mask the appid in every string of a result (dicts, lists, nested)."""
+    # Values our own code sets from a fixed list; never redacted (an appid that happens to
+    # equal "error" or "status" must not corrupt the result schema).
+    _FIXED_VALUE_KEYS = ("status", "source", "role")
+
+    def sanitize(self, obj: Any, _key: Optional[str] = None) -> Any:
+        """Mask the appid in every data value of a result (dicts, lists, nested).
+
+        Dict keys and the fixed values of status/source/role are left alone. Links
+        ({role, url}) also lose any appid parameter, including links a caller passed in.
+        """
         if isinstance(obj, str):
-            return self.mask(obj)
+            return obj if _key in self._FIXED_VALUE_KEYS else self.mask(obj)
         if isinstance(obj, dict):
-            return {self.mask(k) if isinstance(k, str) else k: self.sanitize(v) for k, v in obj.items()}
+            out = {k: self.sanitize(v, k if isinstance(k, str) else None) for k, v in obj.items()}
+            if "role" in out and isinstance(out.get("url"), str):
+                out["url"] = self.mask(_strip_appid(obj["url"]))
+            return out
         if isinstance(obj, (list, tuple)):
             return [self.sanitize(v) for v in obj]
         return obj
 
     # ── transport ──
 
-    def _throttle(self) -> float:
-        """Keep min_interval between requests of all clients in this process. Returns seconds slept."""
-        slept = 0.0
+    def _spacing_needed(self) -> float:
+        """Seconds to wait so that requests of all clients in this process stay min_interval apart.
+
+        Spacing is shared only by clients given the same clock object (the default
+        time.monotonic is shared by all default clients).
+        """
         if _SHARED["clock"] is self._clock and _SHARED["last"] is not None:
             gap = self._clock() - _SHARED["last"]
             if 0 <= gap < self._min_interval:
-                slept = self._min_interval - gap
-                self._sleep(slept)
+                return self._min_interval - gap
+        return 0.0
+
+    def _mark_request(self) -> None:
         _SHARED["last"] = self._clock()
         _SHARED["clock"] = self._clock
-        return slept
 
     def _http_get(self, url: str, accept: str) -> tuple:
         req = urllib.request.Request(url, headers={"User-Agent": self._ua, "Accept": accept})
@@ -342,11 +364,32 @@ class CiNiiClient:
             headers = {k.lower(): v for k, v in (e.headers or {}).items()}
             try:
                 body = e.read() or b""
+            except http.client.IncompleteRead as cut:
+                # The error body was cut off: keep the status, headers and what arrived.
+                body = cut.partial or b""
+                headers["x-client-body-truncated"] = "1"
             except Exception:
                 body = b""
+                headers["x-client-body-truncated"] = "1"
             finally:
                 e.close()
             return e.code, headers, body
+
+    def _terminal(self, status: int, headers: dict, body: bytes, wait: float, shown: str) -> dict:
+        """Result for a 429/503 we will not retry (any more)."""
+        retry_at = _retry_at(wait)
+        retry_after = wait if (math.isfinite(wait) and retry_at != "unknown") else None
+        when = f"about {int(wait)} s (until {retry_at})" if retry_after is not None \
+            else "an unknown, very long time"
+        cut = " The response body was cut off." if headers.get("x-client-body-truncated") else ""
+        text = body.decode("utf-8", errors="replace") if body else ""
+        if status == 429:
+            return {"status": "rate_limited", "http_status": 429, "request_url": shown,
+                    "retry_after": retry_after, "retry_at": retry_at, "_text": text,
+                    "error": f"CiNii answered 429 (too many requests). Wait {when} and try again.{cut}"}
+        return {"status": "unavailable", "http_status": 503, "request_url": shown,
+                "retry_after": retry_after, "retry_at": retry_at, "_text": text,
+                "error": f"CiNii answered 503 (service unavailable). Wait {when} and try again.{cut}"}
 
     def _request(self, url: str, params: Optional[dict] = None, api: bool = True,
                  accept: str = "application/json") -> dict:
@@ -354,6 +397,9 @@ class CiNiiClient:
 
         Returns {http_status, headers, body, request_url (masked)} or, on failure,
         {status, error, request_url, retry_after?, retry_at?, _text?}.
+        The 90 s budget covers retry waits and spacing waits. Before each retry the
+        remaining budget is checked under the shared lock, so another client's request
+        cannot push this call past its budget.
         """
         clean = {k: v for k, v in (params or {}).items()
                  if v is not None and v != "" and k.lower() != "appid"}
@@ -362,9 +408,17 @@ class CiNiiClient:
         full = url + ("?" + urllib.parse.urlencode(clean) if clean else "")
         shown = self.mask(full)
         waited, retries = 0.0, 0
+        pending = None     # the last 429/503 answer, if we are retrying
         while True:
             with _LOCK:
-                waited += self._throttle()
+                need = self._spacing_needed()
+                if pending is not None and waited + need > self._wait_budget:
+                    st, hd, bd, _ = pending
+                    return self._terminal(st, hd, bd, need, shown)
+                if need:
+                    self._sleep(need)
+                    waited += need
+                self._mark_request()
                 try:
                     status, headers, body = self._http_get(full, accept)
                 except (URLError, TimeoutError, OSError, http.client.HTTPException) as e:
@@ -375,18 +429,8 @@ class CiNiiClient:
                 wait = ra if ra is not None else RETRY_WAITS[min(retries, len(RETRY_WAITS) - 1)]
                 step = max(wait, self._min_interval)   # spacing is part of the wait, not on top of it
                 if retries >= self._max_retries or not math.isfinite(step) or waited + step > self._wait_budget:
-                    retry_after = wait if math.isfinite(wait) else None
-                    retry_at = _retry_at(wait)
-                    when = f"about {int(wait)} s (until {retry_at})" if retry_after is not None \
-                        else "an unknown, very long time"
-                    text = body.decode("utf-8", errors="replace") if body else ""
-                    if status == 429:
-                        return {"status": "rate_limited", "http_status": 429, "request_url": shown,
-                                "retry_after": retry_after, "retry_at": retry_at, "_text": text,
-                                "error": f"CiNii answered 429 (too many requests). Wait {when} and try again."}
-                    return {"status": "unavailable", "http_status": 503, "request_url": shown,
-                            "retry_after": retry_after, "retry_at": retry_at, "_text": text,
-                            "error": f"CiNii answered 503 (service unavailable). Wait {when} and try again."}
+                    return self._terminal(status, headers, body, wait, shown)
+                pending = (status, headers, body, wait)
                 self._sleep(step)
                 waited += step
                 retries += 1
@@ -421,13 +465,17 @@ class CiNiiClient:
             hint = (" Check that CINII_APPID holds a valid registered appid." if self._appid
                     else " NII may be blocking this address or request.")
             info.update(status="error", error="CiNii refused the request (HTTP 403)." + hint)
-            return None, info
-        if st == 404:
+        elif st == 404:
             info.update(status="error", error="not found (HTTP 404). Check the ID or the search type "
                                               "(researchers needs /opensearch/v2/).")
-            return None, info
-        if not 200 <= st < 300:
+        elif not 200 <= st < 300:
             info.update(status="error", error=f"HTTP {st}")
+        if "status" in info:
+            if hd.get("x-client-body-truncated"):
+                info["error"] += " The response body was cut off."
+            return None, info
+        if hd.get("x-client-body-truncated"):
+            info.update(status="error", error=f"response body cut off (HTTP {st})")
             return None, info
         try:
             data = json.loads(text)
@@ -441,8 +489,19 @@ class CiNiiClient:
             return None, info
 
     @staticmethod
-    def _channel(graph: bool) -> Callable[[Any], tuple]:
-        """Validator for an OpenSearch JSON answer → (channel, items, total)."""
+    def _channel(host: str, path: str, row: str) -> Callable[[Any], tuple]:
+        """Validator for one OpenSearch endpoint → (channel, items, total).
+
+        host/path: where the channel's own @id must point (the endpoint that answered).
+        row: what every item @id must be — 'crid', 'ncid' or 'library'.
+        Research search answers have the channel at the top level; Books search,
+        holder and library answers have it in @graph[0].
+        """
+        row_patterns = {"crid": r"https://cir\.nii\.ac\.jp/crid/[0-9]+",
+                        "ncid": r"https://ci\.nii\.ac\.jp/ncid/[A-Z]{2}[0-9]{7}[0-9X]",
+                        "library": r"https://ci\.nii\.ac\.jp/library/FA[0-9]+"}
+        graph = not (host == "cir.nii.ac.jp" and row == "crid")
+
         def check(data: Any) -> tuple:
             if not isinstance(data, dict):
                 raise _ShapeError(f"expected a JSON object, got {type(data).__name__}")
@@ -455,12 +514,29 @@ class CiNiiClient:
                 if "@graph" in data:
                     raise _ShapeError("found @graph; this is not a CiNii Research search answer")
                 ch = data
+            cid = ch.get("@id") or _id_of(ch.get("link"))
+            if not isinstance(cid, str):
+                raise _ShapeError("the channel has no @id")
+            parts = urllib.parse.urlsplit(cid)
+            if parts.netloc != host or parts.path != path:
+                raise _ShapeError(f"answer is from {parts.netloc}{parts.path}, expected {host}{path}")
             total = _to_int(ch.get("opensearch:totalResults"))
-            if total is None or total < 0:
+            if total is None:
                 raise _ShapeError("no valid opensearch:totalResults")
-            items = ch.get("items", [])
+            if "items" in ch:
+                items = ch["items"]
+            elif total == 0 or _to_int(ch.get("opensearch:itemsPerPage")) == 0:
+                items = []      # CiNii Books: zero-hit and past-the-end pages have no items key
+            else:
+                raise _ShapeError(f"total is {total} but there is no items list")
             if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
                 raise _ShapeError("items is not a list of records")
+            if len(items) > total:
+                raise _ShapeError(f"{len(items)} rows but total is {total}")
+            for i in items:
+                rid = i.get("@id")
+                if not isinstance(rid, str) or not re.fullmatch(row_patterns[row], rid):
+                    raise _ShapeError(f"row {rid!r} is not a {row.upper()} record")
             return ch, items, total
         return check
 
@@ -504,18 +580,13 @@ class CiNiiClient:
         dissertations, data, projects, researchers (always v2), projectsAndProducts (v2).
         v2=True uses /opensearch/v2/ (v2 'all' also includes researchers).
         start is 1-based (max 10000); count 1-200. `extra` adds other documented
-        parameters; it may not set appid or format. Invalid arguments give status 'error'.
+        parameters; it may not set appid (format may only be json). Books-only fields
+        (isFullTitle, ncid, fano, category) are refused for other types. Invalid arguments give
+        status 'error' and send nothing.
         """
         src = "cinii_research_opensearch"
         if type not in ALL_TYPES:
             return self._invalid(src, f"Unknown type {type!r}. Use one of: {', '.join(ALL_TYPES)}", raw)
-        if full_title and type != "books":
-            return self._invalid(src, "full_title (isFullTitle) works only with type='books' "
-                                      "(NII documentation)", raw)
-        reserved = {k for k in (extra or {}) if str(k).lower() in ("appid", "format")}
-        if reserved:
-            return self._invalid(src, f"extra may not set {', '.join(sorted(reserved))} "
-                                      f"(use {APPID_ENV} for the appid)", raw)
         path = f"v2/{type}" if (v2 or type in V2_ONLY_TYPES) else type
         params = {"q": q, "title": title, "creator": creator, "name": name,
                   "from": year_from, "until": year_until, "languageType": language_type,
@@ -526,14 +597,32 @@ class CiNiiClient:
                   "projectId": project_id, "issn": issn, "isbn": isbn,
                   "sortorder": sortorder, "start": start, "count": count}
         params.update(extra or {})
-        c, s = _to_int(params.get("count")), _to_int(params.get("start"))
+        # Validate the MERGED parameters (keyword arguments + extra), then send validated values.
+        params = {k: v for k, v in params.items() if v is not None and v != ""}
+        lower = {str(k).lower(): k for k in params}
+        if len(lower) != len(params):
+            return self._invalid(src, "the same parameter is given twice (different letter case)", raw)
+        if "appid" in lower:
+            return self._invalid(src, f"extra may not set appid (use {APPID_ENV})", raw)
+        if "format" in lower:
+            if str(params.pop(lower["format"])).lower() != "json":
+                return self._invalid(src, "format must be json (the client parses JSON only)", raw)
+        books_only = [lower[k] for k in ("isfulltitle", "ncid", "fano", "category") if k in lower]
+        if books_only and type != "books":
+            return self._invalid(src, f"{', '.join(books_only)} work only with type='books' "
+                                      "(NII documentation)", raw)
+        if "isbn" in lower and type not in ("books", "researchers"):
+            return self._invalid(src, "isbn works only with type='books' (or v2 researchers)", raw)
+        c = _to_int(params.pop(lower["count"], None)) if "count" in lower else 20
+        s = _to_int(params.pop(lower["start"], None)) if "start" in lower else 1
         if c is None or not 1 <= c <= 200:
-            return self._invalid(src, "count must be 1-200 (CiNii Research limit)", raw)
+            return self._invalid(src, "count must be a whole number 1-200 (CiNii Research limit)", raw)
         if s is None or not 1 <= s <= 10000:
-            return self._invalid(src, "start must be 1-10000 (CiNii Research limit)", raw)
+            return self._invalid(src, "start must be a whole number 1-10000 (CiNii Research limit)", raw)
+        params["start"], params["count"] = s, c
         params["format"] = "json"
         got, info = self._get_json(f"{RESEARCH_BASE}/opensearch/{path}", params,
-                                   validate=self._channel(graph=False))
+                                   validate=self._channel("cir.nii.ac.jp", f"/opensearch/{path}", "crid"))
         if got is None:
             return self._envelope(info, src, raw)
         ch, items, total = got
@@ -599,8 +688,13 @@ class CiNiiClient:
         permalink = f"{RESEARCH_BASE}/crid/{crid}"
 
         def check(d: Any) -> Any:
-            if not isinstance(d, dict) or not d.get("@id"):
-                raise _ShapeError("expected a JSON-LD record with @id")
+            if not isinstance(d, dict) or not isinstance(d.get("@id"), str):
+                raise _ShapeError("expected a JSON-LD record with a text @id")
+            parts = urllib.parse.urlsplit(d["@id"])
+            # NII's documented example uses test.cir.nii.ac.jp; the service uses cir.nii.ac.jp.
+            if parts.netloc not in ("cir.nii.ac.jp", "test.cir.nii.ac.jp") or \
+                    not re.fullmatch(r"/crid/[0-9]+(\.json)?", parts.path):
+                raise _ShapeError(f"record @id {d['@id']!r} is not a CiNii Research CRID")
             seg = _last_segment(d["@id"])
             if seg != crid:
                 raise _ShapeError(f"record @id is {seg!r}, not CRID {crid}")
@@ -628,13 +722,21 @@ class CiNiiClient:
             out["note"] = "the summary passed in has a different CRID; not used"
         if item is None and challenged and fallback and (doi or title):
             kind = "articles" if doi else "all"
+            how = "doi" if doi else "title"
             hit = self.search(type=kind, doi=doi, title=None if doi else title, count=20)
             match = [i for i in hit.get("items", []) if i.get("source_id") == crid]
+            # The detail status stays as it is; the search keeps its own status and deadline.
+            out["fallback_search"] = {k: hit[k] for k in ("status", "source", "error", "retry_after",
+                                                           "retry_at", "request_url") if k in hit}
+            out["fallback_search"]["by"] = how
+            out["fallback_search"]["matched"] = bool(match)
             if match:
-                item = dict(match[0], summary_source=f"cinii_research_opensearch ({'doi' if doi else 'title'} search)")
+                item = dict(match[0], summary_source=f"cinii_research_opensearch ({how} search)")
+            elif hit["status"] in ("ok", "zero"):
+                out["note"] = f"{how} search found no hit with CRID {crid}; nothing reused"
             else:
-                out["note"] = (f"{'DOI' if doi else 'title'} search ({hit['status']}) found no hit with CRID {crid}; "
-                               "nothing reused")
+                out["note"] = (f"{how} search failed ({hit['status']}), so we could not check for a "
+                               f"hit with CRID {crid}; nothing reused")
         if item is None:
             item = {"source_id": crid, "title": None, "creators": [], "date": None,
                     "identifiers": [{"type": "CRID", "value": crid}],
@@ -646,8 +748,10 @@ class CiNiiClient:
         ncid = identifier(item, "NCID")
         if challenged and fallback and ncid:
             fb = self.book(ncid)
-            out["fallback"] = {"source": "cinii_books_ncid", "status": fb["status"],
-                               "item": fb.get("item"), "error": fb.get("error")}
+            out["fallback"] = {"source": "cinii_books_ncid", "status": fb["status"], "item": fb.get("item")}
+            for k in ("error", "retry_after", "retry_at", "http_status"):
+                if k in fb:
+                    out["fallback"][k] = fb[k]
         return out
 
     @staticmethod
@@ -727,7 +831,7 @@ class CiNiiClient:
                   "year_to": year_to, "title_exact": "true" if title_exact else None,
                   "type": material, "p": p, "count": count, "format": "json"}
         got, info = self._get_json(f"{BOOKS_BASE}/books/opensearch/search", params,
-                                   validate=self._channel(graph=True))
+                                   validate=self._channel("ci.nii.ac.jp", "/books/opensearch/search", "ncid"))
         if got is None:
             return self._envelope(info, src, raw)
         ch, items, total = got
@@ -774,9 +878,14 @@ class CiNiiClient:
             if not isinstance(g, list) or not g or not isinstance(g[0], dict):
                 raise _ShapeError("no @graph[0] record")
             node = g[0]
-            got = node.get("cinii:ncid") or _last_segment(str(node.get("@id") or "").split("#")[0])
-            if got != ncid:
-                raise _ShapeError(f"record is {got!r}, not NCID {ncid}")
+            nid = node.get("@id")
+            if not isinstance(nid, str):
+                raise _ShapeError("the record has no text @id")
+            parts = urllib.parse.urlsplit(nid)
+            if parts.netloc != "ci.nii.ac.jp" or parts.path != f"/ncid/{ncid}":
+                raise _ShapeError(f"record @id {nid!r} is not NCID {ncid}")
+            if node.get("cinii:ncid") not in (None, ncid):
+                raise _ShapeError(f"cinii:ncid is {node.get('cinii:ncid')!r}, not {ncid}")
             return node
 
         node, info = self._get_json(f"{BOOKS_BASE}/ncid/{ncid}.json", validate=check)
@@ -788,6 +897,7 @@ class CiNiiClient:
         if raw:
             out["raw"] = self.mask(info.get("_text", ""))
         if node is None:
+            out["item"] = None
             return out
         out["item"] = self.parse_books_record(node)
         out["holdings_summary"] = out["item"].pop("holdings_summary")
@@ -869,7 +979,7 @@ class CiNiiClient:
         ncid = (ncid or "").strip()
         params = {"ncid": ncid, "year": year, "vol": vol, "issue": issue, "fano": fano, "format": "json"}
         got, info = self._get_json(f"{RESEARCH_BASE}/opensearch/holder", params,
-                                   validate=self._channel(graph=True))
+                                   validate=self._channel("cir.nii.ac.jp", "/opensearch/holder", "library"))
         if got is None:
             return self._envelope(info, src, raw, ncid=ncid)
         ch, rows, total = got
@@ -894,7 +1004,7 @@ class CiNiiClient:
             return self._invalid(src, "p and count must be 1 or more", raw)
         params = {"name": name, "p": p, "count": count, "format": "json"}
         got, info = self._get_json(f"{RESEARCH_BASE}/opensearch/library", params,
-                                   validate=self._channel(graph=True))
+                                   validate=self._channel("cir.nii.ac.jp", "/opensearch/library", "library"))
         if got is None:
             return self._envelope(info, src, raw)
         ch, rows, total = got
