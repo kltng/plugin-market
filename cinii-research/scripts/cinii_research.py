@@ -201,6 +201,23 @@ def _to_int(value: Any) -> Optional[int]:
     return None
 
 
+def _user_int(value: Any) -> Optional[int]:
+    """Whole number typed by a user: an int, or decimal digits in any script ("２" → 2).
+
+    Rejects "1_0", "²", "-1", "" and anything longer than 7 digits (far above every limit).
+    The caller sends the result as a plain ASCII number.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        s = value.strip()
+        if s.isdecimal() and len(s) <= 7:
+            return int(s)
+    return None
+
+
 def _add_link(links: list, role: str, url: Optional[str]) -> None:
     url = _strip_appid(url)
     if url and not any(l["url"] == url and l["role"] == role for l in links):
@@ -317,6 +334,19 @@ class CiNiiClient:
     # Values our own code sets from a fixed list; never redacted (an appid that happens to
     # equal "error" or "status" must not corrupt the result schema).
     _FIXED_VALUE_KEYS = ("status", "source", "role")
+
+    def sanitize_foreign(self, obj: Any) -> Any:
+        """Mask the appid in data that came from the caller (every string, any key)."""
+        if isinstance(obj, str):
+            return self.mask(obj)
+        if isinstance(obj, dict):
+            out = {k: self.sanitize_foreign(v) for k, v in obj.items()}
+            if "role" in out and isinstance(obj.get("url"), str):
+                out["url"] = self.mask(_strip_appid(obj["url"]))
+            return out
+        if isinstance(obj, (list, tuple)):
+            return [self.sanitize_foreign(v) for v in obj]
+        return obj
 
     def sanitize(self, obj: Any, _key: Optional[str] = None) -> Any:
         """Mask the appid in every data value of a result (dicts, lists, nested).
@@ -596,30 +626,36 @@ class CiNiiClient:
                   "dataSourceType": data_source, "doi": doi, "ncid": ncid, "fano": fano,
                   "projectId": project_id, "issn": issn, "isbn": isbn,
                   "sortorder": sortorder, "start": start, "count": count}
-        params.update(extra or {})
-        # Validate the MERGED parameters (keyword arguments + extra), then send validated values.
-        params = {k: v for k, v in params.items() if v is not None and v != ""}
+        extra = dict(extra or {})
+        # Reserved names are refused or checked whatever their value, even a blank one.
+        for k, v in extra.items():
+            if str(k).lower() == "appid":
+                return self._invalid(src, f"extra may not set appid (use {APPID_ENV})", raw)
+            if str(k).lower() == "format" and str(v or "").strip().lower() != "json":
+                return self._invalid(src, "format must be json (the client parses JSON only)", raw)
+        params.update(extra)
         lower = {str(k).lower(): k for k in params}
         if len(lower) != len(params):
             return self._invalid(src, "the same parameter is given twice (different letter case)", raw)
-        if "appid" in lower:
-            return self._invalid(src, f"extra may not set appid (use {APPID_ENV})", raw)
-        if "format" in lower:
-            if str(params.pop(lower["format"])).lower() != "json":
-                return self._invalid(src, "format must be json (the client parses JSON only)", raw)
+        params.pop(lower.get("format", "format"), None)
+        # Paging: a parameter that is present must be a valid number; a blank one is an error.
+        # (count=20 and start=1 are only defaults for callers who leave them out.)
+        c = _user_int(params.pop(lower["count"])) if "count" in lower else 20
+        s = _user_int(params.pop(lower["start"])) if "start" in lower else 1
+        if c is None or not 1 <= c <= 200:
+            return self._invalid(src, "count must be a whole number 1-200 (CiNii Research limit)", raw)
+        if s is None or not 1 <= s <= 10000:
+            return self._invalid(src, "start must be a whole number 1-10000 (CiNii Research limit)", raw)
+        # Now drop empty optional filters, then check the type rules.
+        params = {k: v for k, v in params.items() if v is not None and v != ""}
+        lower = {str(k).lower(): k for k in params}
         books_only = [lower[k] for k in ("isfulltitle", "ncid", "fano", "category") if k in lower]
         if books_only and type != "books":
             return self._invalid(src, f"{', '.join(books_only)} work only with type='books' "
                                       "(NII documentation)", raw)
         if "isbn" in lower and type not in ("books", "researchers"):
             return self._invalid(src, "isbn works only with type='books' (or v2 researchers)", raw)
-        c = _to_int(params.pop(lower["count"], None)) if "count" in lower else 20
-        s = _to_int(params.pop(lower["start"], None)) if "start" in lower else 1
-        if c is None or not 1 <= c <= 200:
-            return self._invalid(src, "count must be a whole number 1-200 (CiNii Research limit)", raw)
-        if s is None or not 1 <= s <= 10000:
-            return self._invalid(src, "start must be a whole number 1-10000 (CiNii Research limit)", raw)
-        params["start"], params["count"] = s, c
+        params["start"], params["count"] = s, c   # sent as plain ASCII numbers
         params["format"] = "json"
         got, info = self._get_json(f"{RESEARCH_BASE}/opensearch/{path}", params,
                                    validate=self._channel("cir.nii.ac.jp", f"/opensearch/{path}", "crid"))
@@ -717,7 +753,8 @@ class CiNiiClient:
         challenged = info.get("reason") == "challenge"
         item = None
         if summary and summary.get("source_id") == crid:
-            item = dict(summary, summary_source="caller's search hit")
+            # Caller data: sanitize every value (also 'source', 'status', ...) before copying it.
+            item = dict(self.sanitize_foreign(summary), summary_source="caller's search hit")
         elif summary:
             out["note"] = "the summary passed in has a different CRID; not used"
         if item is None and challenged and fallback and (doi or title):
@@ -824,8 +861,9 @@ class CiNiiClient:
                      raw: bool = False) -> dict:
         """CiNii Books OpenSearch. `p` is the 1-based page; the reply's startIndex is 0-based."""
         src = "cinii_books_opensearch"
-        if _to_int(p) is None or _to_int(count) is None or int(p) < 1 or int(count) < 1:
-            return self._invalid(src, "p and count must be 1 or more", raw)
+        p, count = _user_int(p), _user_int(count)
+        if p is None or count is None or p < 1 or count < 1:
+            return self._invalid(src, "p and count must be whole numbers, 1 or more", raw)
         params = {"q": q, "title": title, "author": author, "publisher": publisher,
                   "isbn": isbn, "issn": issn, "ncid": ncid, "year_from": year_from,
                   "year_to": year_to, "title_exact": "true" if title_exact else None,
@@ -1000,8 +1038,9 @@ class CiNiiClient:
     def library(self, name: str, p: int = 1, count: int = 20, raw: bool = False) -> dict:
         """Find a library by FA-ID (exact) or by name (partial): /opensearch/library (paged by p)."""
         src = "cinii_research_library"
-        if _to_int(p) is None or _to_int(count) is None or int(p) < 1 or int(count) < 1:
-            return self._invalid(src, "p and count must be 1 or more", raw)
+        p, count = _user_int(p), _user_int(count)
+        if p is None or count is None or p < 1 or count < 1:
+            return self._invalid(src, "p and count must be whole numbers, 1 or more", raw)
         params = {"name": name, "p": p, "count": count, "format": "json"}
         got, info = self._get_json(f"{RESEARCH_BASE}/opensearch/library", params,
                                    validate=self._channel("cir.nii.ac.jp", "/opensearch/library", "library"))

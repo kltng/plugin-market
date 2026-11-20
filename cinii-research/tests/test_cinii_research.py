@@ -992,5 +992,54 @@ class TestIdFormats(Base):
         self.assertEqual(len(check(body)[1]), 2)
 
 
+class TestReviewR3(Base):
+    """Adversarial tests from code review r3. Each one failed on commit 9dd81b6."""
+
+    # HIGH: caller-supplied metadata (including 'source') is sanitized before it is copied
+    def test_caller_source_url_is_masked(self):
+        hit = cr.CiNiiClient.normalise_research_hit(json.loads(sample("research_articles_title.json"))["items"][0])
+        hit["source"] = f"https://cir.nii.ac.jp/opensearch/articles?title=x&appid={APPID}&format=json"
+        hit["status"] = f"seen with appid={APPID}"
+        self.route("/crid/", CHALLENGE)
+        res = self.client(appid=APPID).record(hit["source_id"], summary=hit)
+        dumped = json.dumps(res, ensure_ascii=False)
+        self.assertNotIn(APPID, dumped)
+        self.assertIn("appid=***", res["item"]["source"])
+        self.assertEqual(res["status"], "unavailable")          # our own enum value is untouched
+        self.assertEqual(res["item"]["status"], "unavailable")
+
+    # MEDIUM: full-width digits typed by a user are accepted and sent as ASCII
+    def test_unicode_decimal_paging(self):
+        self.route("/opensearch/articles", ECHO("research_articles_title.json"))
+        c = self.client()
+        self.assertEqual(c.search("歴史", type="articles", count="２", start="３")["status"], "ok")
+        self.assertEqual((self.qs()["count"], self.qs()["start"]), ("2", "3"))
+        self.assertIn("count=2&", self.calls[-1].full_url + "&")
+        c.search("歴史", type="articles", extra={"count": "２"})
+        self.assertEqual(self.qs()["count"], "2")
+        n = len(self.calls)
+        for bad in ("1_0", "²", "-1", "9" * 5000, "２０１"):
+            self.assertEqual(c.search("x", type="articles", count=bad)["status"], "error", bad)
+        self.assertEqual(len(self.calls), n)
+        self.routes.clear()
+        self.route("/books/opensearch/search", OK(sample("books_search_p1.json")))
+        c.books_search("日本儒學年表", count="２", p="１")
+        self.assertEqual((self.qs()["count"], self.qs()["p"]), ("2", "1"))
+
+    # LOW: blank paging values and blank reserved names are errors; defaults only when omitted
+    def test_blank_parameters_rejected(self):
+        self.route("/opensearch/all", ECHO("research_articles_zero.json"))
+        c = self.client(appid=APPID)
+        for kwargs in ({"start": ""}, {"count": ""}, {"start": None}, {"count": "  "},
+                       {"extra": {"appid": ""}}, {"extra": {"format": ""}}, {"extra": {"count": None}},
+                       {"extra": {"start": ""}}):
+            self.assertEqual(c.search("x", **kwargs)["status"], "error", kwargs)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(c.search("x")["status"], "zero")         # omitted → defaults
+        self.assertEqual((self.qs()["start"], self.qs()["count"]), ("1", "20"))
+        self.assertEqual(c.search("x", title="", extra={"creator": ""})["status"], "zero")  # blank filters dropped
+        self.assertNotIn("title", self.qs())
+
+
 if __name__ == "__main__":
     unittest.main()
