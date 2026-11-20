@@ -1,0 +1,117 @@
+{
+ "@context": {
+  "owl": "http://www.w3.org/2002/07/owl#",
+  "bibo": "http://purl.org/ontology/bibo/",
+  "foaf": "http://xmlns.com/foaf/0.1/",
+  "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+  "prism": "http://prismstandard.org/namespaces/basic/2.0/",
+  "cinii": "http://ci.nii.ac.jp/ns/1.0/",
+  "dc": "http://purl.org/dc/elements/1.1/",
+  "dcterms": "http://purl.org/dc/terms/"
+ },
+ "@id": "https://ci.nii.ac.jp/ncid/BN03966690.json",
+ "@graph": [
+  {
+   "@id": "https://ci.nii.ac.jp/ncid/BN03966690#entity",
+   "@type": "bibo:Book",
+   "foaf:isPrimaryTopicOf": {
+    "@id": "https://ci.nii.ac.jp/ncid/BN03966690.json"
+   },
+   "dc:title": [
+    {
+     "@value": "日本儒學年表"
+    },
+    {
+     "@value": "ニホン ジュガク ネンピョウ",
+     "@language": "ja-hrkt"
+    }
+   ],
+   "dcterms:alternative": [
+    "日本儒学年表"
+   ],
+   "dc:creator": "山本邦彦編輯",
+   "dc:publisher": [
+    {
+     "@value": "斯文会"
+    }
+   ],
+   "dcterms:extent": "4, 449p",
+   "cinii:size": "23cm",
+   "dc:language": "jpn",
+   "dc:date": "1922",
+   "cinii:ncid": "BN03966690",
+   "cinii:ownerCount": "50",
+   "foaf:maker": [
+    {
+     "@type": "foaf:Person",
+     "foaf:name": [
+      {
+       "@value": "山本, 邦彦"
+      },
+      {
+       "@value": "ヤマモト, クニヒコ",
+       "@language": "ja-hrkt"
+      }
+     ]
+    }
+   ],
+   "bibo:owner": [
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA001007",
+     "@type": "foaf:Organization",
+     "foaf:name": "北海道大学 附属図書館",
+     "rdfs:seeAlso": {
+      "@id": "https://opac.lib.hokudai.ac.jp/opac/opac_openurl/?ncid=BN03966690"
+     }
+    },
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA001255",
+     "@type": "foaf:Organization",
+     "foaf:name": "北海道教育大学 附属図書館 函館館",
+     "rdfs:seeAlso": {
+      "@id": "http://s-opac.sap.hokkyodai.ac.jp/mylimedio/search/search.do?target=local&mode=comp&ncid=BN03966690"
+     }
+    },
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA001798",
+     "@type": "foaf:Organization",
+     "foaf:name": "東京大学 駒場図書館",
+     "rdfs:seeAlso": {
+      "@id": "https://opac.dl.itc.u-tokyo.ac.jp/opac/opac_openurl/?ncid=BN03966690"
+     }
+    },
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA001798",
+     "@type": "foaf:Organization",
+     "foaf:name": "東京大学 駒場図書館",
+     "rdfs:seeAlso": {
+      "@id": "https://opac.dl.itc.u-tokyo.ac.jp/opac/opac_openurl/?ncid=BN03966690"
+     }
+    },
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA012965",
+     "@type": "foaf:Organization",
+     "foaf:name": "オックスフォード大学 ボドリアン図書館"
+    },
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA012976",
+     "@type": "foaf:Organization",
+     "foaf:name": "ケンブリッジ大学 図書館"
+    }
+   ],
+   "prism:publicationDate": [
+    "1922.11"
+   ],
+   "dc:subject": [
+    "NDC8:121.53",
+    "NDLC:HA34"
+   ],
+   "foaf:topic": [
+    {
+     "@id": "https://ci.nii.ac.jp/books/search?q=%E5%84%92%E5%AD%A6+%E3%83%BC%E3%83%BC+%E6%AD%B4%E5%8F%B2",
+     "dc:title": "儒学 ーー 歴史"
+    }
+   ]
+  }
+ ]
+}

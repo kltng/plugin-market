@@ -1,0 +1,124 @@
+{
+ "@context": {
+  "@vocab": "https://cir.nii.ac.jp/schema/1.0/",
+  "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+  "dc": "http://purl.org/dc/elements/1.1/",
+  "dcterms": "http://purl.org/dc/terms/",
+  "foaf": "http://xmlns.com/foaf/0.1/",
+  "prism": "http://prismstandard.org/namespaces/basic/2.0/",
+  "cinii": "http://ci.nii.ac.jp/ns/1.0/",
+  "datacite": "https://schema.datacite.org/meta/kernel-4/",
+  "ndl": "http://ndl.go.jp/dcndl/terms/",
+  "jpcoar": "https://github.com/JPCOAR/schema/blob/master/1.0/"
+ },
+ "@id": "https://test.cir.nii.ac.jp/crid/1390006432294648704.json",
+ "@type": "Article",
+ "productIdentifier": [
+  {
+   "identifier": {
+    "@type": "DOI",
+    "@value": "10.11517/jjsai.36.3_331"
+   }
+  },
+  {
+   "identifier": {
+    "@type": "NAID",
+    "@value": "130008033475"
+   }
+  }
+ ],
+ "dc:title": [
+  {
+   "@language": "ja",
+   "@value": "共通性と固有性のあいだ"
+  }
+ ],
+ "dc:language": "ja",
+ "creator": [
+  {
+   "@id": "https://test.cir.nii.ac.jp/crid/1420564276161825792",
+   "@type": "Researcher",
+   "personIdentifier": [
+    {
+     "@type": "KAKEN_RESEARCHERS",
+     "@value": "30413925"
+    },
+    {
+     "@type": "NRID",
+     "@value": "1000030413925"
+    },
+    {
+     "@type": "ORCID",
+     "@value": "0000-0002-3276-3753"
+    }
+   ],
+   "foaf:name": [
+    {
+     "@language": "ja",
+     "@value": "大向 一輝"
+    }
+   ],
+   "jpcoar:affiliationName": [
+    {
+     "@language": "ja",
+     "@value": "東京大学"
+    }
+   ]
+  }
+ ],
+ "publication": {
+  "publicationIdentifier": [
+   {
+    "@type": "PISSN",
+    "@value": "2188-2266"
+   },
+   {
+    "@type": "EISSN",
+    "@value": "2435-8614"
+   }
+  ],
+  "prism:publicationName": [
+   {
+    "@language": "en",
+    "@value": "Journal of the Japanese Society for Artificial Intelligence"
+   },
+   {
+    "@language": "ja",
+    "@value": "人工知能"
+   },
+   {
+    "@language": "en",
+    "@value": "Journal of the Japanese Society for Artificial Intelligence"
+   },
+   {
+    "@language": "ja",
+    "@value": "人工知能"
+   }
+  ],
+  "dc:publisher": [
+   {
+    "@language": "en",
+    "@value": "The Japanese Society for Artificial Intelligence"
+   },
+   {
+    "@language": "ja",
+    "@value": "一般社団法人 人工知能学会"
+   }
+  ],
+  "prism:publicationDate": "2021-05-01",
+  "prism:volume": "36",
+  "prism:number": "3",
+  "prism:startingPage": "331",
+  "prism:endingPage": "331"
+ },
+ "dataSourceIdentifier": [
+  {
+   "@type": "JALC",
+   "@value": "oai:japanlinkcenter.org:2008419422"
+  },
+  {
+   "@type": "CIA",
+   "@value": "130008033475"
+  }
+ ]
+}

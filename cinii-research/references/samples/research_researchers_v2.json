@@ -1,0 +1,69 @@
+{
+ "@context": {
+  "@vocab": "http://purl.org/rss/1.0/",
+  "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+  "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+  "dc": "http://purl.org/dc/elements/1.1/",
+  "prism": "http://prismstandard.org/namespaces/basic/2.0/",
+  "ndl": "http://ndl.go.jp/dcndl/terms",
+  "opensearch": "http://a9.com/-/spec/opensearch/1.1/",
+  "cir": "https://cir.nii.ac.jp/schema/1.0/",
+  "@language": "ja"
+ },
+ "@id": "https://cir.nii.ac.jp/opensearch/v2/researchers?q=%E5%84%92%E5%AD%A6&count=1&format=json",
+ "@type": "channel",
+ "title": "CiNii Research researchers - 儒学 1 json",
+ "description": "CiNii Research researchers - 儒学 1 json",
+ "link": {
+  "@id": "https://cir.nii.ac.jp/opensearch/v2/researchers?q=%E5%84%92%E5%AD%A6&count=1&format=json"
+ },
+ "dc:date": "2026-11-20T13:11:04.071+09:00",
+ "opensearch:totalResults": 374,
+ "opensearch:startIndex": 1,
+ "opensearch:itemsPerPage": 1,
+ "items": [
+  {
+   "@id": "https://cir.nii.ac.jp/crid/1420001326213111168",
+   "@type": "item",
+   "title": "高橋 恭寛",
+   "link": {
+    "@id": "https://cir.nii.ac.jp/crid/1420001326213111168"
+   },
+   "rdfs:seeAlso": {
+    "@id": "https://cir.nii.ac.jp/crid/1420001326213111168.json"
+   },
+   "dc:type": "Researcher",
+   "description": "多摩大学, 経営情報学部, 准教授",
+   "dc:identifier": [
+    {
+     "@type": "cir:KAKEN_RESEARCHERS",
+     "@value": "70708031"
+    },
+    {
+     "@type": "cir:NRID",
+     "@value": "1000070708031"
+    },
+    {
+     "@type": "cir:NRID",
+     "@value": "9000307267927"
+    },
+    {
+     "@type": "cir:NRID",
+     "@value": "9000397947976"
+    },
+    {
+     "@type": "cir:NRID",
+     "@value": "9000413369435"
+    },
+    {
+     "@type": "cir:NRID",
+     "@value": "9000404104663"
+    },
+    {
+     "@type": "cir:RESEARCHMAP",
+     "@value": "https://researchmap.jp/snail_1867"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,107 @@
+{
+ "@context": {
+  "dc": "http://purl.org/dc/elements/1.1/",
+  "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+  "opensearch": "http://a9.com/-/spec/opensearch/1.1/",
+  "cir": "https://cir.nii.ac.jp/schema/1.0/",
+  "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+  "@vocab": "http://purl.org/rss/1.0/"
+ },
+ "@id": "https://cir.nii.ac.jp/opensearch/holder?ncid=BN03966690&format=json",
+ "@graph": [
+  {
+   "@id": "https://cir.nii.ac.jp/opensearch/holder?ncid=BN03966690&format=json",
+   "@type": "channel",
+   "title": "CiNii Research Holder - BN03966690",
+   "description": "CiNii Research Holder - BN03966690",
+   "link": {
+    "@id": "https://cir.nii.ac.jp/opensearch/holder?ncid=BN03966690&format=json"
+   },
+   "dc:date": "2026-11-20T13:11:44+09:00",
+   "opensearch:totalResults": 50,
+   "items": [
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA019920",
+     "@type": "item",
+     "title": "ミュンヘン大学 日本学科",
+     "link": {
+      "@id": "https://ci.nii.ac.jp/library/FA019920"
+     },
+     "rdfs:seeAlso": {
+      "@id": "https://ci.nii.ac.jp/library/FA019920.json"
+     },
+     "dc:identifier": [
+      {
+       "@type": "cir:FANO",
+       "@value": "FA019920"
+      }
+     ],
+     "dc:date": "2026-11-20T13:11:44+09:00"
+    },
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA001007",
+     "@type": "item",
+     "title": "北海道大学 附属図書館",
+     "link": {
+      "@id": "https://ci.nii.ac.jp/library/FA001007"
+     },
+     "rdfs:seeAlso": {
+      "@id": "https://ci.nii.ac.jp/library/FA001007.json"
+     },
+     "dc:identifier": [
+      {
+       "@type": "cir:FANO",
+       "@value": "FA001007"
+      }
+     ],
+     "dc:date": "2026-11-20T13:11:44+09:00",
+     "cir:catalogUrl": {
+      "@id": "https://opac.lib.hokudai.ac.jp/opac/opac_openurl/?ncid=BN03966690"
+     }
+    },
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA011758",
+     "@type": "item",
+     "title": "東京大学 大学院人文社会系研究科・文学部 図書室",
+     "link": {
+      "@id": "https://ci.nii.ac.jp/library/FA011758"
+     },
+     "rdfs:seeAlso": {
+      "@id": "https://ci.nii.ac.jp/library/FA011758.json"
+     },
+     "dc:identifier": [
+      {
+       "@type": "cir:FANO",
+       "@value": "FA011758"
+      }
+     ],
+     "dc:date": "2026-11-20T13:11:44+09:00",
+     "cir:catalogUrl": {
+      "@id": "https://opac.dl.itc.u-tokyo.ac.jp/opac/opac_openurl/?ncid=BN03966690"
+     }
+    },
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA011758",
+     "@type": "item",
+     "title": "東京大学 大学院人文社会系研究科・文学部 図書室",
+     "link": {
+      "@id": "https://ci.nii.ac.jp/library/FA011758"
+     },
+     "rdfs:seeAlso": {
+      "@id": "https://ci.nii.ac.jp/library/FA011758.json"
+     },
+     "dc:identifier": [
+      {
+       "@type": "cir:FANO",
+       "@value": "FA011758"
+      }
+     ],
+     "dc:date": "2026-11-20T13:11:44+09:00",
+     "cir:catalogUrl": {
+      "@id": "https://opac.dl.itc.u-tokyo.ac.jp/opac/opac_openurl/?ncid=BN03966690"
+     }
+    }
+   ]
+  }
+ ]
+}

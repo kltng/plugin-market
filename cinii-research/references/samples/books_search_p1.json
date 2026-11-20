@@ -1,0 +1,66 @@
+{
+ "@id": "https://ci.nii.ac.jp/books/opensearch/search?q=%E6%97%A5%E6%9C%AC%E5%84%92%E5%AD%B8%E5%B9%B4%E8%A1%A8&count=2&format=json",
+ "@graph": [
+  {
+   "title": "CiNii Books OpenSearch - 日本儒學年表 2",
+   "description": "CiNii Books OpenSearch - 日本儒學年表 2",
+   "link": {
+    "@id": "https://ci.nii.ac.jp/books/opensearch/search?q=%E6%97%A5%E6%9C%AC%E5%84%92%E5%AD%B8%E5%B9%B4%E8%A1%A8&count=2&format=json"
+   },
+   "items": [
+    {
+     "title": "日本儒學年表",
+     "link": {
+      "@id": "https://ci.nii.ac.jp/ncid/BN03966690"
+     },
+     "@id": "https://ci.nii.ac.jp/ncid/BN03966690",
+     "@type": "item",
+     "rdfs:seeAlso": {
+      "@id": "https://ci.nii.ac.jp/ncid/BN03966690.json"
+     },
+     "dc:date": "1922",
+     "dc:creator": "山本邦彦編輯",
+     "dc:publisher": [
+      "斯文会"
+     ],
+     "prism:publicationDate": "1922",
+     "cinii:ownerCount": "50"
+    },
+    {
+     "title": "日本漢学年表",
+     "link": {
+      "@id": "https://ci.nii.ac.jp/ncid/BN01035833"
+     },
+     "@id": "https://ci.nii.ac.jp/ncid/BN01035833",
+     "@type": "item",
+     "rdfs:seeAlso": {
+      "@id": "https://ci.nii.ac.jp/ncid/BN01035833.json"
+     },
+     "dc:date": "1977",
+     "dc:creator": "斯文会編",
+     "dc:publisher": [
+      "大修館書店"
+     ],
+     "prism:publicationDate": "1977",
+     "cinii:ownerCount": "189"
+    }
+   ],
+   "@id": "https://ci.nii.ac.jp/books/opensearch/search?q=%E6%97%A5%E6%9C%AC%E5%84%92%E5%AD%B8%E5%B9%B4%E8%A1%A8&count=2&format=json",
+   "@type": "channel",
+   "dc:date": "2026-11-20T13:11:35+09:00",
+   "opensearch:totalResults": "3",
+   "opensearch:startIndex": "0",
+   "opensearch:itemsPerPage": "2"
+  }
+ ],
+ "@context": {
+  "dc": "http://purl.org/dc/elements/1.1/",
+  "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+  "opensearch": "http://a9.com/-/spec/opensearch/1.1/",
+  "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+  "dcterms": "http://purl.org/dc/terms/",
+  "prism": "http://prismstandard.org/namespaces/basic/2.0/",
+  "cinii": "http://ci.nii.ac.jp/ns/1.0/",
+  "@vocab": "http://purl.org/rss/1.0/"
+ }
+}

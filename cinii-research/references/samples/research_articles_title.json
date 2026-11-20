@@ -1,0 +1,74 @@
+{
+ "@context": {
+  "@vocab": "http://purl.org/rss/1.0/",
+  "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+  "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+  "dc": "http://purl.org/dc/elements/1.1/",
+  "prism": "http://prismstandard.org/namespaces/basic/2.0/",
+  "ndl": "http://ndl.go.jp/dcndl/terms",
+  "opensearch": "http://a9.com/-/spec/opensearch/1.1/",
+  "cir": "https://cir.nii.ac.jp/schema/1.0/",
+  "@language": "ja"
+ },
+ "@id": "https://cir.nii.ac.jp/opensearch/articles?title=%E7%B5%8C%E6%B8%88%E5%80%AB%E7%90%86%E3%81%A8%E5%84%92%E5%AD%A6&count=1&format=json",
+ "@type": "channel",
+ "title": "CiNii Research articles - 経済倫理と儒学 1 json",
+ "description": "CiNii Research articles - 経済倫理と儒学 1 json",
+ "link": {
+  "@id": "https://cir.nii.ac.jp/opensearch/articles?title=%E7%B5%8C%E6%B8%88%E5%80%AB%E7%90%86%E3%81%A8%E5%84%92%E5%AD%A6&count=1&format=json"
+ },
+ "dc:date": "2026-11-20T13:10:27.571+09:00",
+ "opensearch:totalResults": 1,
+ "opensearch:startIndex": 1,
+ "opensearch:itemsPerPage": 1,
+ "items": [
+  {
+   "@id": "https://cir.nii.ac.jp/crid/1520572357593323264",
+   "@type": "item",
+   "title": "経済倫理と儒学",
+   "link": {
+    "@id": "https://cir.nii.ac.jp/crid/1520572357593323264"
+   },
+   "rdfs:seeAlso": {
+    "@id": "https://cir.nii.ac.jp/crid/1520572357593323264.json"
+   },
+   "dc:creator": [
+    "谷口 典子"
+   ],
+   "dc:publisher": "いわき : 昌平黌儒学文化研究所",
+   "dc:type": "Article",
+   "prism:publicationName": "研究論集儒学文化 = The confucian culture / 昌平黌儒学文化研究所 編",
+   "prism:issn": "13457977",
+   "prism:number": "6",
+   "prism:startingPage": "32",
+   "prism:endingPage": "48",
+   "prism:publicationDate": "2005-02",
+   "dc:identifier": [
+    {
+     "@type": "cir:NDL_BIB_ID",
+     "@value": "8002551"
+    },
+    {
+     "@type": "cir:URI",
+     "@value": "http://id.ndl.go.jp/bib/8002551"
+    },
+    {
+     "@type": "cir:URI",
+     "@value": "https://ndlsearch.ndl.go.jp/books/R000000004-I8002551"
+    },
+    {
+     "@type": "cir:NAID",
+     "@value": "40007363600"
+    }
+   ],
+   "dc:source": [
+    {
+     "@id": "http://id.ndl.go.jp/bib/8002551"
+    },
+    {
+     "@id": "https://ndlsearch.ndl.go.jp/books/R000000004-I8002551"
+    }
+   ]
+  }
+ ]
+}
