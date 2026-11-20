@@ -99,8 +99,9 @@ class _Failure(Exception):
 
     def __init__(self, status: str, message: str, http_status: Optional[int] = None,
                  retry_after: Optional[float] = None, retry_at: Optional[str] = None,
-                 body: Optional[str] = None):
+                 body: Optional[str] = None, limited_by: Optional[str] = None):
         super().__init__(message)
+        self.limited_by = limited_by
         self.status = status
         self.message = message
         self.http_status = http_status
@@ -339,6 +340,13 @@ class NDLSearch:
                                        f"{retries} request(s). Wait and try again in a few minutes.",
                                        http_status=pending[0], retry_after=need, retry_at=_retry_at(need),
                                        body=pending[1])
+                    if not held:
+                        # Our own spacing (min_interval) is longer than this call's wait budget.
+                        raise _Failure("rate_limited", f"this client's own spacing needs about {int(math.ceil(need))} s "
+                                       f"before the next request to {host}, more than its wait budget of "
+                                       f"{self.wait_budget:g} s. No request was sent. Wait, or raise wait_budget / "
+                                       "lower min_interval.", retry_after=need, retry_at=_retry_at(need),
+                                       limited_by="client")
                     left, h = held
                     raise _Failure(h["status"], f"another request to {host} is waiting ({h['why']}) for about "
                                    f"{int(left) + 1} s, longer than this call may wait. No request was sent.",
@@ -429,6 +437,8 @@ class NDLSearch:
         if f.status in ("rate_limited", "unavailable") and (f.retry_after is not None or f.retry_at):
             env["retry_after"] = f.retry_after
             env["retry_at"] = f.retry_at or "unknown"
+        if f.limited_by:
+            env["limited_by"] = f.limited_by          # "client": our own spacing, not the server
         if raw and f.body is not None:
             env["raw"] = f.body
         return env
@@ -830,13 +840,21 @@ class NDLSearch:
                 rights_uri, rights_label = r.get(RDF_RESOURCE), r.get(RDFS_LABEL)
         if not code and token:
             code, evidence = token.split("-")[0], "item number in the record URI"
+        material_access = [{"value": v, "source": "dcndl:BibResource (record level)"}
+                           for v in texts("dcterms:accessRights")]
         holdings: Optional[list] = None if only_bib else []
         sources: Optional[list] = None if only_bib else []
         digital: Optional[list] = None if only_bib else []
         if not only_bib:
             for it in rdf.findall("dcndl:Item", NS):
                 self._item_entry(it, holdings, sources, digital)
+            # Material-level access conditions (on the BibResource) belong to the PID that the
+            # same BibResource links; attach them to that copy, keeping their source.
+            mat_pids = set(p for p in (parse_pid(e.get(RDF_RESOURCE) or "") for e in all_("rdfs:seeAlso")) if p)
+            mat_pids |= set(p for p in (parse_pid(i["value"]) for i in identifiers if i["type"] == "NDLJP") if p)
             for d in digital:
+                if d["pid"] in mat_pids and material_access:
+                    d["material_access_rights"] = [dict(m) for m in material_access]
                 links.append({"role": "viewer", "url": d["viewer"]})
         item = {
             "source_id": token,
@@ -859,6 +877,7 @@ class NDLSearch:
             "holdings_summary": None,
             "source_records": sources,
             "digital_copies": digital,
+            "material_access_rights": material_access,
             "status": "ok",
         }
         if holdings is not None:
@@ -1148,6 +1167,8 @@ def _fmt_item(i: int, it: dict, full: bool = False) -> str:
             for n in et.get("notes") or []:
                 lines.append(f"   note ({n['note']}): {n['text']} <{n['url']}>")
     if full:
+        for m in it.get("material_access_rights") or []:
+            lines.append(f"   access (record level): {m['value']} [from {m['source']}]")
         if it.get("holdings") is None and it.get("holdings_note"):
             lines.append(f"   holdings: {it['holdings_note']}")
         elif it.get("holdings") is not None:
@@ -1184,6 +1205,8 @@ def _fmt_item(i: int, it: dict, full: bool = False) -> str:
             extra += f" [item rights: {d['rights'].get('label') or d['rights'].get('uri')}]"
         lines.append(f"   digital copy: PID {d['pid']}{extra} -> manifest {d['pid']} to check IIIF")
         if full:
+            for m in d.get("material_access_rights") or []:
+                lines.append(f"      access (record level): {m['value']} [from {m['source']}]")
             for c in d.get("call_numbers") or []:
                 lines.append(f"      call no. {c}")
             lines.extend(_cond_lines(d, "      ", access=False))

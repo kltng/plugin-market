@@ -55,6 +55,7 @@ MANIFEST_REAL = real("2026-11-20_iiif_manifest_969133.json")
 OS_ARPUB_REAL = real("2026-11-20_opensearch_dpid-ARinternet_title-jugaku-nenpyo_cnt-2.xml")
 SRU_KYUSHU_REAL = real("2026-11-20_sru_itemno-R100000092-I2324_418254_dcndl_v3.xml")
 SRU_XISBN_REAL = real("2026-11-20_sru_isbn-400430105X_dcndl_v3.xml")
+SRU_1000732_REAL = real("2026-11-20_sru_itemno-R100000039-I1000732_dcndl.xml")   # spec reviewer's capture
 
 # SYNTHETIC: an OpenSearch item with an item number that has an "_" part. The ID
 # R100000092-I2324_418254 was seen live (code review, 2026-11-20); the rest is made up.
@@ -382,6 +383,60 @@ class Round2Test(Base):
         self.respond((200, {}, SRU_V3_REAL))
         dc = self.api.record("R100000002-I000000583552")["items"][0]["digital_copies"][0]
         self.assertEqual(dc["access_rights"], ["インターネット公開"])
+
+
+class FinalReviewTest(Base):
+    """Findings of the final release review."""
+
+    def test_spacing_longer_than_budget(self):                       # final finding 1
+        api = NDLSearch(min_interval=120, sleep=self.clock.sleep, clock=self.clock.now)
+        self.respond((200, {}, OS_REAL))
+        self.assertEqual(api.search(title="儒学年表")["status"], "ok")
+        env = api.search(title="儒学年表", idx=3)
+        self.assertEqual((env["status"], env["limited_by"], env["start"]), ("rate_limited", "client", 3))
+        self.assertAlmostEqual(env["retry_after"], 120.0, delta=0.01)
+        self.assertIn("No request was sent", env["error"])
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.clock.sleeps, [])
+
+    def test_wait_budget_smaller_than_spacing(self):                 # final finding 1
+        api = NDLSearch(min_interval=2.0, wait_budget=1, sleep=self.clock.sleep, clock=self.clock.now)
+        self.respond((200, {}, SRU_V3_REAL))
+        self.assertEqual(api.record("R100000002-I000000583552")["status"], "ok")
+        env = api.record("R100000002-I000000583552")
+        self.assertEqual((env["status"], env.get("limited_by")), ("rate_limited", "client"))
+        self.assertEqual(len(self.calls), 1)
+
+    def test_material_access_rights_kept(self):                      # final finding 2
+        self.respond((200, {}, SRU_1000732_REAL))
+        it = self.api.record("R100000039-I1000732")["items"][0]
+        rec = [{"value": "インターネット公開", "source": "dcndl:BibResource (record level)"}]
+        self.assertEqual(it["material_access_rights"], rec)
+        dc = it["digital_copies"][0]
+        self.assertEqual((dc["pid"], dc["material_access_rights"]), ("1000732", rec))
+        out = io.StringIO()
+        self.respond((200, {}, SRU_1000732_REAL))
+        with contextlib.redirect_stdout(out):
+            ndl_search._print_env(self.api.record("R100000039-I1000732"), True)
+        self.assertIn("access (record level): インターネット公開", out.getvalue())
+
+    def test_example_imports_alongside_cinii(self):                  # final finding 3
+        import subprocess
+        cinii = SKILL.parent / "cinii-research" / "scripts"
+        if not (cinii / "cinii_research.py").exists():
+            self.skipTest("cinii-research is not next to ndl-search")
+        head = ExampleTest.example(self).split("api = NDLSearch()")[0]
+        for first in ("cinii", "ndl"):
+            prog = ("import sys\n"
+                    f"sys.path.insert(0, {str(cinii)!r})\n"
+                    + ("import cinii_research\n" if first == "cinii" else "")
+                    + head
+                    + ("import cinii_research\n" if first == "ndl" else "")
+                    + "assert NDLSearch.__module__ == 'ndl_search'\n"
+                    + "assert hasattr(cinii_research, 'CiNiiClient')\n")
+            r = subprocess.run([sys.executable, "-B", "-c", prog], cwd=str(SKILL.parent),
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, f"{first} first: {r.stderr[-400:]}")
 
 
 class URLTest(Base):
@@ -951,7 +1006,8 @@ class ExampleTest(Base):
         return re.search(r"```python\n(.*?)```", block, re.S).group(1)
 
     def run_example(self):
-        code = self.example().replace('sys.path.insert(0, "ndl-search")', "pass")
+        code = self.example().replace('sys.path.insert(0, "ndl-search/scripts")', "pass")
+        sys.modules["ndl_search"] = ndl_search          # the example's `import ndl_search` → this module
         orig = ndl_search.NDLSearch.__init__.__defaults__
         ndl_search.NDLSearch.__init__.__defaults__ = (0, 30.0, NDLSearch.USER_AGENT, self.clock.sleep,
                                                       self.clock.now, ndl_search.MAX_RETRIES, ndl_search.WAIT_BUDGET)

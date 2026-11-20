@@ -157,8 +157,9 @@ python3 ndl-search/scripts/ndl_search.py search 儒学 --cnt 1 --json
 
 ```python
 import sys
-sys.path.insert(0, "ndl-search")          # run from the repository root
-from scripts.ndl_search import NDLSearch
+sys.path.insert(0, "ndl-search/scripts")  # run from the repository root
+import ndl_search                         # distinct name: works in one notebook with cinii_research
+from ndl_search import NDLSearch
 
 api = NDLSearch()                          # 2 s between requests, retries on 429/503
 
@@ -203,7 +204,7 @@ Every result is a plain dict.
 
 **Item fields from both doors** (OpenSearch and SRU): `source_id` (complete item number), `title`, `title_reading`, `creators`, `creator_readings`, `publishers`, `date`, `issued`, `extent`, `identifiers` (list of `{type, value}`, all strings), `links` (list of `{role, url}`; roles: `permalink`, `viewer`, `opac`, `source_record`, `authority`; `iiif_manifest` only from `manifest()` after the JSON was checked), `provider` (`repository_no`, `evidence`, `name`, `record_rights`, `table_terms`, `candidates`, `effective_terms` with `basis` and `notes`), `digital_copies`, `holdings`, `source_records`, `status`.
 
-**Only SRU fills these** (OpenSearch items have `holdings` and `source_records` set to None, and their `digital_copies` have only `pid`, `viewer`, `manifest_to_try`): `holdings` (library, `library_code`, `call_numbers`, `local_call_numbers`, `availability` (may be None), `access_rights`, `rights_statements`, `links`, `identifiers`), `holdings_summary` (or `holdings_note` when only-bib), `source_records`, the full `digital_copies` entries (`access_rights` — every value, `rights` (dcndl:rights URI), `rights_statements` (every dcterms:rights text or guidance URL, any language), `call_numbers`, `doi`, `collection`, `item_id`), `date_display`, `language`, `descriptions`, `material_types`, `position`, and `provider.record_rights` / `provenance_name` (v3). Per-copy `rights_statements` and `access_rights` are about the material or the copy; `effective_terms` is about the metadata. Keep them apart. `api.sru_all(query)` follows pages up to 500 records and marks `partial: True` if a later page fails.
+**Only SRU fills these** (OpenSearch items have `holdings` and `source_records` set to None, and their `digital_copies` have only `pid`, `viewer`, `manifest_to_try`): `holdings` (library, `library_code`, `call_numbers`, `local_call_numbers`, `availability` (may be None), `access_rights`, `rights_statements`, `links`, `identifiers`), `holdings_summary` (or `holdings_note` when only-bib), `source_records`, the full `digital_copies` entries (`access_rights` — every value, `rights` (dcndl:rights URI), `rights_statements` (every dcterms:rights text or guidance URL, any language), `call_numbers`, `doi`, `collection`, `item_id`), `date_display`, `language`, `descriptions`, `material_types`, `position`, and `provider.record_rights` / `provenance_name` (v3). Per-copy `rights_statements` and `access_rights` are about the material or the copy; `effective_terms` is about the metadata. Keep them apart. Also SRU only: `material_access_rights` (access conditions given for the whole record, e.g. `インターネット公開` on `R100000039-I1000732`, each with its `source`); the same list is copied onto the digital copy whose PID the record links. If `min_interval` is longer than `wait_budget`, a call returns `status: rate_limited` with `limited_by: "client"`, `retry_after` and no request sent. `api.sru_all(query)` follows pages up to 500 records and marks `partial: True` if a later page fails.
 
 ## Gotchas
 
