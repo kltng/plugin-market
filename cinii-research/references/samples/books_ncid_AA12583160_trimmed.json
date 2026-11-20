@@ -1,0 +1,85 @@
+{
+ "@context": {
+  "owl": "http://www.w3.org/2002/07/owl#",
+  "bibo": "http://purl.org/ontology/bibo/",
+  "foaf": "http://xmlns.com/foaf/0.1/",
+  "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+  "prism": "http://prismstandard.org/namespaces/basic/2.0/",
+  "cinii": "http://ci.nii.ac.jp/ns/1.0/",
+  "dc": "http://purl.org/dc/elements/1.1/",
+  "dcterms": "http://purl.org/dc/terms/"
+ },
+ "@id": "https://ci.nii.ac.jp/ncid/AA12583160.json",
+ "@graph": [
+  {
+   "@id": "https://ci.nii.ac.jp/ncid/AA12583160#entity",
+   "@type": "bibo:Journal",
+   "foaf:isPrimaryTopicOf": {
+    "@id": "https://ci.nii.ac.jp/ncid/AA12583160.json"
+   },
+   "dc:title": [
+    {
+     "@value": "儒學研究"
+    },
+    {
+     "@value": "유학 연구",
+     "@language": "ko"
+    }
+   ],
+   "dcterms:alternative": [
+    "Yoo hak yun koo",
+    "Journal of the Department of Confucian Studies",
+    "儒学研究"
+   ],
+   "dc:creator": "成均館大學校 儒學大學 儒學科 [編]",
+   "dc:publisher": [
+    {
+     "@value": "成均館大學校出版部"
+    }
+   ],
+   "dcterms:extent": "冊",
+   "cinii:size": "25cm",
+   "dc:language": "kor",
+   "cinii:ncid": "AA12583160",
+   "cinii:ownerCount": "2",
+   "foaf:maker": [
+    {
+     "@type": "foaf:Person",
+     "foaf:name": [
+      {
+       "@value": "成均館大學校儒學大學儒學科"
+      },
+      {
+       "@value": "성균관 대학교 유학 대학 유학과",
+       "@language": "ko"
+      }
+     ]
+    }
+   ],
+   "bibo:owner": [
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA011962",
+     "@type": "foaf:Organization",
+     "foaf:name": "東京大学 東洋文化研究所 図書室",
+     "rdfs:seeAlso": {
+      "@id": "https://opac.dl.itc.u-tokyo.ac.jp/opac/opac_openurl/?ncid=AA12583160"
+     }
+    },
+    {
+     "@id": "https://ci.nii.ac.jp/library/FA02181X",
+     "@type": "foaf:Organization",
+     "foaf:name": "公益財団法人 東洋文庫",
+     "rdfs:seeAlso": {
+      "@id": "https://opac.tbopac.com/gate?module=search&path=search&method=search&searchForm.library=true&searchForm.orderNumber=AA12583160"
+     }
+    }
+   ],
+   "prism:publicationDate": [
+    null
+   ],
+   "cinii:note": [
+    "記述は7輯 (1982) による"
+   ]
+  }
+ ]
+}

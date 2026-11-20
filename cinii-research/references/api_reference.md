@@ -8,6 +8,8 @@ Both services are run by the National Institute of Informatics (NII, 国立情�
 - **[failed live]** — tried live on 2026-11-20 (JST); it did not work.
 - **[docs]** — written in NII's documentation only; we did not test it.
 
+Where a row was checked under different conditions (for example with a made-up appid, or curl's default User-Agent), the row says so; that is an exception to the legend above.
+
 Counts (for example "4551 hits") are what we saw on that date. They will change.
 
 ## 1. Common rules
@@ -18,9 +20,10 @@ Counts (for example "4551 hits") are what we saw on that date. They will change.
 | OpenSearch requests need `format=json` for JSON. Without it, Research answers HTML and Books answers Atom. | [docs] (we always sent `format=json`) |
 | `appid` (application ID) is listed as **Required** on every OpenSearch, holder and library endpoint, and NII asks for it on `.json`/`.rdf` record URLs too. | [docs] https://support.nii.ac.jp/en/cinii/api/developer |
 | Without an appid, every search, holder and library call below still answered 200. | [live] |
-| A made-up appid (`appid=INVALID-TEST-ID`) got **HTTP 403** with an HTML "アクセスが拒否されました / Forbidden" page. So a wrong appid is worse than none. | [live] |
+| A made-up appid (`appid=INVALID-TEST-ID`) got **HTTP 403** with an HTML "アクセスが拒否されました / Forbidden" page. So a wrong appid is worse than none. | [live] — exception: sent **with** a made-up appid |
 | Never put the appid in links you show to people, and never share it: Web API regulations Art. 5.1, "The User shall not lend, loan or assign the API Key to a third party." | [docs] https://support.nii.ac.jp/sites/default/files/cinii/en_webapi-term.pdf |
-| Responses carry `access-control-allow-origin: *`. | [live] |
+| `access-control-allow-origin: *` was present on the Research article search and the Books search answers, but **absent** on the Research holder answer (`/opensearch/holder?ncid=AA1258552X&year=2005`). Do not rely on it for browser pages. | [live] (those three requests only) |
+| Step 1's article search with curl's **default** User-Agent (`curl/8.7.1`) answered 200 with the same hit. | [live] — exception: no custom User-Agent, one request only |
 
 ### How to read the HTTP answer (also for tools that only fetch a URL)
 
@@ -64,10 +67,10 @@ The researcher 404 is a version boundary: `researchers` exists only under `/open
 | `q` | free words | [live] |
 | `title` | title words. `title=経済倫理と儒学` → 1 hit, CRID 1520572357593323264 | [live] |
 | `creator` | author name. Base (title only) 1 hit; `+creator=谷口` 1 hit; `+creator=ZZZXYZ` **0** | [live] |
-| `from`, `until` | year `YYYY` or `YYYYMM`. `from=until=2005` → 1; `from=1900&until=1901` → **0** | [live] |
+| `from`, `until` | year `YYYY` or `YYYYMM`. With `title=経済倫理と儒学` (article dated 2005-02), one bound at a time: `from=2005` → 1, `from=2006` → **0**; `until=2005` → 1, `until=2004` → **0** | [live] |
 | `languageType` | language of the **material**, ISO 639-1, comma list. `ja` → 1; `fr` → **0** | [live] |
 | `lang` | language of the **answer** (`ja` default, `en`). `lang=en` changed `@context.@language` to `en`; titles stayed Japanese | [live] |
-| `isFullTitle=true` | exact title match, **books only** (NII's table). `books?title=儒学` 1248 → with `isFullTitle=true` **1**. The one hit was "Li Zehou and Confucian philosophy": the exact match can be on a title form the hit does not show. `title=日本儒学年表`: 3 → 3 (all three really have that title) | [live] |
+| `isFullTitle=true` | exact title match, **books only** (NII's table). `books?title=儒学` 1248 → with `isFullTitle=true` **1**. The one hit was "Li Zehou and Confucian philosophy". The answer does not show which field matched; a title form not included in the search answer is our **hypothesis**, not checked. `title=日本儒学年表`: 3 → 3 (all three really have that title) | [live] |
 | `hasLinkToFullText=true` | only records with a full-text link. `q=儒学` articles 1521 → **545**. `=false` gave **1521** (no filter), so never send `false` | [live] |
 | `dataSourceType` | source database, e.g. `IRDB` (institutional repositories), `JALC`, `CROSSREF`, `NDL_SEARCH`, `CIB`, `KAKEN`. `q=儒学&dataSourceType=IRDB` → 445 | [live] (IRDB only) |
 | `doi` | DOI. `doi=10.11517/jjsai.36.3_331` → 1 hit, CRID 1390006432294648704 | [live] |
@@ -102,13 +105,16 @@ Item fields (all optional; lists may be single values):
 | `prism:publicationDate` or `dc:date` | `2005-02`; dissertations use `dc:date` (`2001-02-22`) | `date` |
 | `dc:identifier[]` | `{"@type": "cir:NAID", "@value": "40007363600"}`; types seen: NCID, ISBN, LCCN, DOI, NAID, NDL_BIB_ID, KAKEN, JGN, KAKEN_RESEARCHERS, NRID, RESEARCHMAP, CINII_AUTHOR_ID, URI | `identifiers` (type without `cir:`, value always a string; URI entries dropped) |
 | `dc:source[].@id` | NDL Search page, `https://dl.ndl.go.jp/pid/3181693`, KAKEN page, `https://ci.nii.ac.jp/ncid/…#entity` | link role `source_record` |
-| `description`, `dc:subject`, `ndl:degreeName`, `ndl:dissertationNumber` | | kept when present |
+| `dc:subject` | list of keywords (the KAKEN project 24K00001 has 12) | `subjects` (list of strings) |
+| `description`, `ndl:degreeName`, `ndl:dissertationNumber` | | kept when present |
+
+**Shape check.** The client accepts an answer only if it is a JSON object with a whole-number `opensearch:totalResults` and an `items` list of objects (top level for Research search; inside `@graph[0]` for Books search, holder and library). Anything else — `null`, `[]`, `{"error": ...}`, or another endpoint's JSON — gives `status: "error"` with `unexpected response shape`, never a false `ok`. A record (`/crid/…json`, `/ncid/…json`) must carry the requested CRID or NCID.
 
 ## 3. One full record (`/crid/<CRID>.json`)
 
 | Route | Result | Evidence |
 |---|---|---|
-| `https://cir.nii.ac.jp/crid/1520572357593323264.json` | **HTTP 202, `content-length: 0`, `x-amzn-waf-action: challenge`** | [failed live] (13:11 and 13:18 JST) |
+| `https://cir.nii.ac.jp/crid/1520572357593323264.json` | **HTTP 202, `content-length: 0`, `x-amzn-waf-action: challenge`** | [failed live] (13:11, 13:18 and, with `curl -G`, 13:37 JST) |
 | Same with `Accept: application/ld+json`, `.rdf`, and NII's own example CRID 1390006432294648704 | same 202 challenge | [failed live] (reviewer's capture, same day) |
 | With a registered appid | unknown | not tested (we have no appid) |
 | The browser page `https://cir.nii.ac.jp/crid/<CRID>` | for people in a browser | — |
@@ -142,6 +148,8 @@ Response [live]: `@graph[0]` is the channel: `opensearch:totalResults` (string, 
 
 - `@graph[0]`: `@type` `bibo:Book` or `bibo:Journal`, `dc:title` (plain value + reading with `@language: ja-hrkt`), `dcterms:alternative`, `dc:creator`, `foaf:maker[].foaf:name`, `dc:publisher`, `dcterms:extent`, `dc:language`, `dc:date`, `prism:publicationDate`, `cinii:ncid`, `cinii:ownerCount`, `dc:subject` (`NDC8:121.53`), journals: `prism:issn`, `cinii:volumeYear`, `cinii:note`.
 - `bibo:owner[]`: `@id` (`https://ci.nii.ac.jp/library/FA001007`), `foaf:name`, `rdfs:seeAlso.@id` = the library's **OPAC** link (may be missing).
+- The title reading is the `dc:title` entry that has a `@language`: `ja-hrkt` (kana) for 日本儒學年表, but `ko` (hangul, `유학 연구`) for the Korean journal AA12583160 (reviewer's live capture, same day). The client keeps it as `title_reading` + `title_reading_language`.
+- `prism:publicationDate` can be `[null]` (AA12583160). The client takes the first non-empty value of `prism:publicationDate`, then `dc:date`, else JSON `null`.
 - BN03966690: ownerCount **50**, 50 entries, **48 unique library IDs** (FA001798 and FA011758 appear twice). Some owners are outside Japan (ミュンヘン大学, オックスフォード大学 ボドリアン図書館, ケンブリッジ大学) and have no OPAC link.
 - **Not paged**: `?p=2&count=2` returned the same 50 (reviewer, same day). One call is enough; never loop.
 
@@ -160,6 +168,7 @@ Response [live]: `@graph[0]` is the channel: `opensearch:totalResults` (string, 
 - Not paged: one call returns every holder (`BN03966690` → 50 items). [live]
 - Response: `@graph[0].opensearch:totalResults` (number) and `items[]`: `@id`/`link.@id` (library page), `title` (library name), `rdfs:seeAlso.@id` = **library JSON** (not the OPAC), `dc:identifier[]` (`cir:FANO`), `cir:catalogUrl.@id` = the library's **OPAC** link (may be missing). [live]
 - So the holder search gives `library_json` and `opac`; the NCID record gives only `opac`. Keep the roles apart.
+- Each library row is normalised with the common fields (`source_id` = FA-ID, `title` = name, `creators` [], `date` null, `identifiers` [{`FANO`}], `links`, `provider`, `status`) plus `library_id` and `name`. A row without a library ID is counted as an entry but not as a unique library.
 
 **What a journal holding proves.** For the article 谷口 典子「経済倫理と儒学」(研究論集儒学文化 no. 6, 2005): ISSN 13457977 → NCID AA1258552X → holder 国文学研究資料館 (FA009188). The `year=2005` / `year=1800` pair shows that the library's holding range covers 2005. The `issue` filter did not change anything, and the library's OPAC refused our script (HTTP 403 at `opac.nijl.ac.jp`), so **holding of issue no. 6 itself is not established**. Say "the library holds this journal, including 2005", not "the library holds no. 6".
 
@@ -184,7 +193,9 @@ Response [live]: `@graph[0]` is the channel: `opensearch:totalResults` (string, 
 
 - Research: `count` ≤ 200, `start` ≤ 10000 [docs]; positions after 10000 cannot be reached.
 - NII publishes no request rate. Its registration page warns that "huge accesses in short time which affect other users may be blocked without notice". [docs] The client waits ≥ 1 s between its own requests (our choice), never runs requests in parallel, and cannot control other users on the same network (for example a whole workshop room behind one address).
-- Retry policy (client): only on 429 and 503. First request + up to 3 retries. Wait = `Retry-After` (seconds or HTTP date) when valid, else 5, 15, 45 s. Total wait budget 90 s; if the next wait would pass it, stop: 429 → `rate_limited` with `retry_after`/`retry_at`; 503 → `unavailable`. We did not see a 429 or 503 from CiNii on 2026-11-20.
+- One request at a time: all clients in one Python process share one lock and one "last request" time, so threads and several clients still send requests one by one, ≥ 1 s apart.
+- Retry policy (client): only on 429 and 503. First request + up to 3 retries. Wait = `Retry-After` (seconds or HTTP date) when valid, else 5, 15, 45 s. Total wait budget 90 s, **including** the 1 s spacing; if the next wait would pass it, stop: 429 → `rate_limited` with `retry_after`/`retry_at`; 503 → `unavailable`. A `Retry-After` too large to use (over 10^9 s) counts as "longer than the budget": `retry_after` is `null` and `retry_at` is `"unknown"`. With `raw=True` the final 429/503 body is kept (masked). A cut-off answer (`IncompleteRead`) or a network error gives `status: "error"`. We did not see a 429 or 503 from CiNii on 2026-11-20.
+- `record` fetches more (a title/DOI search, the CiNii Books record) **only** after the firewall challenge. After 429, 503, 403 or another error it returns at once.
 - `學`/`学`: Research `q=儒學` and `q=儒学` → both 4551 with the same first CRID; Books `日本儒學年表` / `日本儒学年表` → both 3 with the same first two NCIDs (reviewer, same day). This compares totals and the first hits only, not every record. [live]
 
 ## 8. CiNii Books → CiNii Research merger
@@ -203,6 +214,7 @@ Real responses recorded on 2026-11-20 (JST), no appid. Use them to practise offl
 | `research_dissertations.json` | `/opensearch/dissertations?q=儒学&count=1&format=json` |
 | `books_search_p1.json`, `books_search_p2.json` | Books `search?q=日本儒學年表&count=2&format=json` (`&p=2`) |
 | `books_search_issn.json` | Books `search?issn=13457977&count=1&format=json` |
+| `books_ncid_AA12583160_trimmed.json` | `/ncid/AA12583160.json` (Korean journal: `ko` title reading, `prism:publicationDate: [null]`; from the code reviewer's live capture on 2026-11-20, 2 owners kept) |
 | `books_ncid_BN03966690_trimmed.json` | `/ncid/BN03966690.json` (6 of 50 owners kept, incl. a repeated ID and two without OPAC) |
 | `research_holder_BN03966690_trimmed.json` | `/opensearch/holder?ncid=BN03966690&format=json` (4 of 50 kept) |
 | `research_holder_AA1258552X_year2005_issue6.json` | `/opensearch/holder?ncid=AA1258552X&year=2005&issue=6&format=json` |

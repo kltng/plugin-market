@@ -6,6 +6,8 @@ documented JSON-LD example (support.nii.ac.jp/en/cinii/api/api_outline), used be
 the live detail route answered with a firewall challenge when we checked.
 """
 
+from __future__ import annotations
+
 import contextlib
 import email.utils
 import io
@@ -57,6 +59,7 @@ class Base(unittest.TestCase):
         self.sleeps = []
         self.err = io.StringIO()
         cr._APPID_NOTE_SHOWN = False
+        cr._SHARED.update(last=None, clock=None)
 
         def fake(req, timeout=None, context=None):
             url = req.full_url
@@ -163,15 +166,17 @@ class TestSearch(Base):
         self.route("/opensearch/articles", OK(sample("research_articles_title.json")))
         self.client().search("儒学", type="articles", start=21, count=200)
         self.assertEqual((self.qs()["start"], self.qs()["count"]), ("21", "200"))
-        with self.assertRaises(ValueError):
-            self.client().search("儒学", count=201)
-        with self.assertRaises(ValueError):
-            self.client().search("儒学", start=10001)
+        for bad in ({"count": 201}, {"start": 10001}, {"count": 0}):
+            res = self.client().search("儒学", **bad)
+            self.assertEqual(res["status"], "error")
+            self.assertEqual((res["total"], res["count"], res["items"]), (None, 0, []))
+        self.assertEqual(len(self.calls), 1)
 
     def test_filter_rules(self):
         self.route("/opensearch/", OK(sample("research_articles_zero.json")))
-        with self.assertRaises(ValueError):
-            self.client().search(type="articles", title="儒学", full_title=True)
+        bad = self.client().search(type="articles", title="儒学", full_title=True)
+        self.assertEqual(bad["status"], "error")
+        self.assertEqual(self.calls, [])
         self.client().search(type="books", title="儒学", full_title=True)
         self.assertEqual(self.qs()["isFullTitle"], "true")
         self.client().search("儒学", type="articles", has_fulltext=False)
@@ -477,6 +482,7 @@ class TestCli(Base):
     def run_cli(self, *args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            cr._SHARED.update(last=None, clock=None)  # no real sleeps between CLI runs
             code = cr._main(list(args))
         return code, out.getvalue()
 
@@ -501,7 +507,9 @@ class TestCli(Base):
         code, out = self.run_cli("book", "BN03966690")
         self.assertIn("北海道大学 附属図書館 (FA001007)", out)
         code, out = self.run_cli("books", "日本儒學年表")
-        self.assertIn("held by 50 libraries", out)
+        self.assertIn("CiNii owner count: 50", out)
+        self.assertNotIn("held by", out)
+        self.assertNotIn("50 libraries", out)
 
     def test_cli_record_challenge_text(self):
         self.route("/crid/", CHALLENGE)
@@ -514,6 +522,260 @@ class TestCli(Base):
         code, out = self.run_cli("search", "--type", "articles", "--full-title", "--title", "x", "--json")
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(out)["status"], "error")
+        self.assertEqual(self.calls, [])
+
+
+class TestReviewR1(Base):
+    """Adversarial tests from code review r1. Each one failed on the code before the fix."""
+
+    def env_appid(self, value):
+        import os
+        old = os.environ.get(cr.APPID_ENV)
+        os.environ[cr.APPID_ENV] = value
+        self.addCleanup(lambda: os.environ.__setitem__(cr.APPID_ENV, old) if old is not None
+                        else os.environ.pop(cr.APPID_ENV, None))
+
+    def run_cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                cr._SHARED.update(last=None, clock=None)  # no real sleeps between CLI runs
+                code = cr._main(list(args))
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue(), err.getvalue()
+
+    # 1 appid never leaves the output boundary
+    def test_1_appid_in_item_urls_masked_all_modes(self):
+        self.env_appid(APPID)
+        d = json.loads(sample("research_articles_title.json"))
+        d["items"][0]["link"]["@id"] += "?appid=" + APPID
+        d["items"][0]["dc:source"] = [{"@id": "https://example.invalid/item?appid=" + APPID}]
+        self.route("/opensearch/all", OK(json.dumps(d, ensure_ascii=False)))
+        for flags in ([], ["--raw"], ["--json"], ["--json", "--raw"]):
+            code, out, err = self.run_cli("search", "儒学", *flags)
+            self.assertEqual(code, 0)
+            self.assertNotIn(APPID, out, flags)
+            self.assertNotIn(APPID, err, flags)
+        res = self.client(appid=APPID).search("儒学")
+        perma = [l["url"] for l in res["items"][0]["links"] if l["role"] == "permalink"][0]
+        self.assertEqual(perma, "https://cir.nii.ac.jp/crid/1520572357593323264")   # no appid at all
+
+    def test_1_appid_in_malformed_input_masked(self):
+        self.env_appid(APPID)
+        for cmd in ("record", "book"):
+            for flags in ([], ["--json"]):
+                code, out, err = self.run_cli(cmd, "https://invalid.example/bad?appid=" + APPID, *flags)
+                self.assertEqual(code, 1)
+                self.assertNotIn(APPID, out + err)
+        self.assertEqual(self.calls, [])
+        with self.assertRaises(ValueError) as cm:
+            self.client(appid=APPID).record("x/" + APPID)
+        self.assertNotIn(APPID, str(cm.exception))
+
+    def test_1_appid_in_bad_argument_masked_in_argparse(self):
+        self.env_appid(APPID)
+        for flags in ([], ["--json"]):
+            code, out, err = self.run_cli("search", "--count", APPID, *flags)
+            self.assertEqual(code, 2)
+            self.assertIn("invalid int value", err)
+            self.assertNotIn(APPID, out + err)
+
+    # 2 record returns at once after terminal 503/429/403
+    def test_2_record_no_fallback_after_503_403_429(self):
+        hit = cr.CiNiiClient.normalise_research_hit({
+            "@id": "https://cir.nii.ac.jp/crid/123", "title": "T",
+            "dc:identifier": [{"@type": "cir:NCID", "@value": "BN03966690"}]})
+        for resp in ((503, {"Retry-After": "120"}, "service maintenance"), (403, {}, "x"),
+                     (429, {"Retry-After": "999"}, "")):
+            self.calls.clear(); self.routes.clear()
+            self.route("/crid/", resp)
+            self.route("/opensearch/", OK(sample("research_articles_zero.json")))
+            self.route("/ncid/", OK(sample("books_ncid_BN03966690_trimmed.json")))
+            r1 = self.client().record("123", title="x")
+            self.assertEqual(len(self.calls), 1, resp[0])
+            r2 = self.client().record("123", summary=hit)
+            self.assertEqual(len(self.calls), 2, resp[0])
+            self.assertEqual(r2["item"]["title"], "T")       # matching summary still kept
+            self.assertNotIn("fallback", r2)
+            self.assertNotEqual(r1["status"], "ok")
+
+    # 3 serial across threads and clients
+    def test_3_threads_never_overlap(self):
+        import threading
+        import time as _t
+        active, peak = [0], [0]
+        lock = threading.Lock()
+
+        def slow(url, accept):
+            with lock:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+            _t.sleep(0.05)
+            with lock:
+                active[0] -= 1
+            return 200, {}, sample("research_articles_zero.json").encode()
+
+        c = self.client()
+        c._http_get = slow
+        threads = [threading.Thread(target=c.search, args=(w,)) for w in ("a", "b", "c")]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        self.assertEqual(peak[0], 1)
+        self.assertEqual(self.err.getvalue().count("CINII_APPID"), 1)
+
+    def test_3_two_clients_share_spacing(self):
+        t = [100.0]
+        clock = lambda: t[0]  # noqa: E731
+
+        def sleep(s):
+            self.sleeps.append(s)
+            t[0] += s
+        self.route("/opensearch/all", OK(sample("research_articles_zero.json")))
+        a = cr.CiNiiClient(appid="", min_interval=1.0, sleep=sleep, clock=clock, stderr=self.err)
+        b = cr.CiNiiClient(appid="", min_interval=1.0, sleep=sleep, clock=clock, stderr=self.err)
+        a.search("x")
+        b.search("y")
+        self.assertEqual(self.sleeps, [1.0])
+
+    # 4 owner count wording and unique IDs
+    def test_4_missing_library_id_not_counted(self):
+        k = cr.CiNiiClient.parse_books_record({"dc:title": [{"@value": "儒學"}],
+                                               "bibo:owner": [{"foaf:name": "Library"}]})
+        self.assertEqual(k["holdings_summary"]["entries"], 1)
+        self.assertEqual(k["holdings_summary"]["unique_libraries"], 0)
+
+    # 5 unexpected success shapes
+    def test_5_bad_success_shapes_are_errors(self):
+        for body in ('{"error":"maintenance"}', "null", "[]", '{"items": {"x": 1}, "opensearch:totalResults": 1}'):
+            self.routes.clear()
+            self.route("/opensearch/all", OK(body))
+            res = self.client().search("x", raw=True)
+            self.assertEqual(res["status"], "error", body)
+            self.assertIn("unexpected response shape", res["error"])
+            self.assertEqual(res["raw"], body)
+
+    def test_5_wrong_endpoint_json(self):
+        self.route("/opensearch/all", OK(sample("books_search_p1.json")))
+        self.route("/opensearch/holder", OK(sample("research_articles_title.json")))
+        self.route("/opensearch/library", OK("[]"))
+        self.route("/books/opensearch/search", OK(sample("research_articles_title.json")))
+        self.route("/ncid/", OK(sample("books_search_p1.json")))
+        self.route("/crid/", OK(sample("nii_doc_example_crid_1390006432294648704.json")))
+        c = self.client()
+        self.assertEqual(c.search("x")["status"], "error")
+        self.assertEqual(c.holders("BN03966690")["status"], "error")
+        self.assertEqual(c.library("FA001007")["status"], "error")
+        self.assertEqual(c.books_search("x")["status"], "error")
+        self.assertEqual(c.book("BN03966690")["status"], "error")
+        self.assertEqual(c.record("1520572357593323264")["status"], "error")   # @id is another CRID
+
+    # 6 retry budget edges
+    def test_6_huge_retry_after(self):
+        for value in ("99999999999999", "9" * 320):
+            self.calls.clear(); self.routes.clear(); self.sleeps.clear()
+            self.route("/opensearch/all", (429, {"Retry-After": value}, ""))
+            res = self.client().search("x")
+            self.assertEqual(res["status"], "rate_limited")
+            self.assertIsNone(res["retry_after"])
+            self.assertEqual(res["retry_at"], "unknown")
+            self.assertEqual((len(self.calls), self.sleeps), (1, []))
+        self.routes.clear()
+        self.route("/opensearch/all", (503, {"Retry-After": "9" * 30}, ""))
+        self.assertEqual(self.client().search("x")["status"], "unavailable")
+
+    def test_6_spacing_counts_toward_budget(self):
+        t = [0.0]
+
+        def sleep(s):
+            self.sleeps.append(s)
+            t[0] += s
+        self.route("/opensearch/all", *[(429, {"Retry-After": v}, "x") for v in ("0", "45", "45", "45")])
+        c = cr.CiNiiClient(appid="", min_interval=1.0, sleep=sleep, clock=lambda: t[0], stderr=self.err)
+        res = c.search("x")
+        self.assertEqual(res["status"], "rate_limited")
+        self.assertLessEqual(sum(self.sleeps), 90.0)
+
+    def test_6_incomplete_read_is_error_envelope(self):
+        import http.client
+        self.route("/opensearch/all", http.client.IncompleteRead(b"part", 100))
+        res = self.client().search("x")
+        self.assertEqual(res["status"], "error")
+        self.assertIn("IncompleteRead", res["error"])
+
+    # 7 raw bodies of terminal responses; challenge body size
+    def test_7_terminal_raw_and_challenge_message(self):
+        self.route("/opensearch/all", (503, {"Retry-After": "120"}, "service maintenance"))
+        res = self.client().search("x", raw=True)
+        self.assertEqual(res["raw"], "service maintenance")
+        self.routes.clear()
+        self.route("/crid/", (202, {"x-amzn-waf-action": "challenge"}, "challenge page"))
+        self.calls.clear()
+        rec = self.client().record("123")
+        self.assertEqual(rec["status"], "unavailable")
+        self.assertNotIn("empty body", rec["error"])
+        self.assertIn("body of 14 bytes", rec["error"])
+        self.assertEqual(len(self.calls), 1)
+
+    # 8 extra cannot bypass the appid policy or the limits
+    def test_8_extra_cannot_override(self):
+        for extra in ({"appid": "placeholder"}, {"APPID": "x"}, {"format": "rss"},
+                      {"count": 201}, {"start": 10001}):
+            res = self.client().search("x", extra=extra)
+            self.assertEqual(res["status"], "error", extra)
+        self.assertEqual(self.calls, [])
+
+    # 10 Korean reading and null dates
+    def test_10_korean_reading_and_null_date(self):
+        self.route("/ncid/AA12583160.json", OK(sample("books_ncid_AA12583160_trimmed.json")))
+        it = self.client().book("AA12583160")["item"]
+        self.assertEqual(it["title"], "儒學研究")
+        self.assertEqual((it["title_reading"], it["title_reading_language"]), ("유학 연구", "ko"))
+        self.assertIsNone(it["date"])
+        self.routes.clear()
+        self.route("/ncid/BN03966690.json", OK(sample("books_ncid_BN03966690_trimmed.json")))
+        it = self.client().book("BN03966690")["item"]
+        self.assertEqual(it["title_reading_language"], "ja-hrkt")
+        self.assertEqual(it["date"], "1922.11")
+
+    # 11 subjects and related titles
+    def test_11_subjects_and_related_title(self):
+        it = cr.CiNiiClient.normalise_research_hit({"@id": "https://cir.nii.ac.jp/crid/1",
+                                                    "dc:subject": ["人生の意味", "分析哲学"]})
+        self.assertEqual(it["subjects"], ["人生の意味", "分析哲学"])
+        d = cr.CiNiiClient.parse_detail({"relatedProduct": [{
+            "jpcoar:relatedTitle": [{"@language": "en", "@value": "Linked title"}],
+            "relationType": ["references"]}]})
+        self.assertEqual(d["related"][0]["title"], "Linked title")
+
+    # 15 one item contract; holders position; validation envelope
+    def test_15_library_and_holder_items_have_common_fields(self):
+        self.route("/opensearch/library", OK(sample("research_library_FA001007.json")))
+        self.route("/opensearch/holder", OK(sample("research_holder_BN03966690_trimmed.json")))
+        for row in (self.client().library("FA001007")["items"][0],
+                    self.client().holders("BN03966690")["items"][0]):
+            for key in ("source_id", "title", "creators", "date", "identifiers", "links",
+                        "provider", "status", "library_id", "name"):
+                self.assertIn(key, row)
+            self.assertEqual(row["identifiers"][0]["type"], "FANO")
+
+    def test_15_zero_holders_start_and_text(self):
+        zero = json.dumps({"@graph": [{"opensearch:totalResults": 0, "items": []}]})
+        self.route("/opensearch/holder", OK(zero))
+        res = self.client().holders("AA1258552X", year="1800")
+        self.assertEqual((res["status"], res["start"], res["count"]), ("zero", 1, 0))
+        code, out, err = self.run_cli("holders", "AA1258552X", "--year", "1800")
+        self.assertNotIn("position", out)
+        self.assertNotIn("None", out)
+
+    def test_15_cli_search_validation_gives_envelope(self):
+        code, out, err = self.run_cli("search", "x", "--count", "500", "--json")
+        res = json.loads(out)
+        self.assertEqual(code, 1)
+        for key in ("status", "total", "start", "count", "items", "error"):
+            self.assertIn(key, res)
         self.assertEqual(self.calls, [])
 
 

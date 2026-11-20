@@ -26,10 +26,14 @@ from __future__ import annotations
 
 import argparse
 import email.utils
+import functools
+import http.client
 import json
+import math
 import os
 import re
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -52,30 +56,40 @@ ALL_TYPES = V1_TYPES + V2_ONLY_TYPES
 
 RETRY_WAITS = (5.0, 15.0, 45.0)   # used when the server gives no valid Retry-After
 MAX_RETRIES = 3                   # retries after the first request (429 and 503 only)
-WAIT_BUDGET = 90.0                # total seconds we are willing to wait in one call
+WAIT_BUDGET = 90.0                # total seconds (retry waits + spacing waits) in one call
+MAX_RETRY_AFTER = 10 ** 9         # larger Retry-After values are treated as "too long to wait"
 
-CHALLENGE_MSG = ("full record unavailable (CiNii's web firewall asked for a browser challenge: "
-                 "HTTP 202, empty body, x-amzn-waf-action: challenge)")
 EMPTY_MSG = "empty response, cause unknown"
 
-# One note per process when no appid is set (see _appid_params).
+# Process-wide state: one lock so that only one request runs at a time (in every
+# client of this process), the time of the last request, and the one-time appid note.
+_LOCK = threading.RLock()
+_SHARED = {"last": None, "clock": None}
 _APPID_NOTE_SHOWN = False
+
+
+class _ShapeError(Exception):
+    """The answer was JSON, but not the shape this endpoint should return."""
 
 
 # ── small helpers ───────────────────────────────────────────────
 
 def parse_retry_after(value: Optional[str], now: Optional[datetime] = None) -> Optional[float]:
-    """Seconds to wait from a Retry-After header (seconds or HTTP date). None if absent/invalid."""
+    """Seconds to wait from a Retry-After header (seconds or HTTP date).
+
+    None if absent or invalid; math.inf if too large to use.
+    """
     if value is None:
         return None
     v = str(value).strip()
     if not v:
         return None
     if v.isdigit():
-        return float(int(v))
+        n = int(v)
+        return math.inf if n > MAX_RETRY_AFTER else float(n)
     try:
         when = email.utils.parsedate_to_datetime(v)
-    except (TypeError, ValueError, IndexError):
+    except (TypeError, ValueError, IndexError, OverflowError):
         return None
     if when is None:
         return None
@@ -83,6 +97,34 @@ def parse_retry_after(value: Optional[str], now: Optional[datetime] = None) -> O
         when = when.replace(tzinfo=timezone.utc)
     now = now or datetime.now(timezone.utc)
     return max(0.0, (when - now).total_seconds())
+
+
+def _retry_at(wait: Optional[float]) -> str:
+    """ISO time when a retry is allowed, or 'unknown' if it cannot be represented."""
+    if wait is None or not math.isfinite(wait):
+        return "unknown"
+    try:
+        return (datetime.now(timezone.utc) + timedelta(seconds=wait)).isoformat(timespec="seconds")
+    except (OverflowError, ValueError):
+        return "unknown"
+
+
+def _mask_text(text: str, appid: str) -> str:
+    """Hide an appid in text: its value (plain or URL-encoded) and any appid=... parameter."""
+    if appid:
+        text = text.replace(appid, "***")
+        text = text.replace(urllib.parse.quote(appid, safe=""), "***")
+    return re.sub(r"(?i)(appid=)[^&\s\"'<>]+", r"\1***", text)
+
+
+def _strip_appid(url: Optional[str]) -> Optional[str]:
+    """Remove any appid parameter from a URL meant for people (permalinks etc.)."""
+    if not url or "appid" not in url.lower():
+        return url
+    parts = urllib.parse.urlsplit(url)
+    query = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+             if k.lower() != "appid"]
+    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
 
 
 def _as_list(value: Any) -> list:
@@ -106,11 +148,21 @@ def _text(value: Any, prefer: tuple = ("ja", None, "en")) -> Optional[str]:
             for v in vals:
                 if isinstance(v, str) and lang is None:
                     return v
-                if isinstance(v, dict) and v.get("@language") == lang and "@value" in v:
+                if isinstance(v, dict) and v.get("@language") == lang and v.get("@value") is not None:
                     return str(v["@value"])
         for v in vals:
             t = _text(v)
             if t:
+                return t
+    return None
+
+
+def _first_value(*values: Any) -> Optional[str]:
+    """First non-empty plain value from several fields (each may be a list)."""
+    for value in values:
+        for v in _as_list(value):
+            t = _text(v)
+            if t not in (None, "", "None"):
                 return t
     return None
 
@@ -134,6 +186,8 @@ def _last_segment(url: Optional[str]) -> Optional[str]:
 
 
 def _to_int(value: Any) -> Optional[int]:
+    if isinstance(value, bool):
+        return None
     try:
         return int(str(value).strip())
     except (TypeError, ValueError):
@@ -141,6 +195,7 @@ def _to_int(value: Any) -> Optional[int]:
 
 
 def _add_link(links: list, role: str, url: Optional[str]) -> None:
+    url = _strip_appid(url)
     if url and not any(l["url"] == url and l["role"] == role for l in links):
         links.append({"role": role, "url": url})
 
@@ -170,7 +225,7 @@ def identifier(item: dict, typ: str) -> Optional[str]:
     return None
 
 
-def follow_links(item: dict) -> list[dict]:
+def follow_links(item: dict) -> list:
     """Where a researcher can go next from a normalised item (no network calls, no appid)."""
     out = []
     doi, naid, ncid = identifier(item, "DOI"), identifier(item, "NAID"), identifier(item, "NCID")
@@ -186,6 +241,26 @@ def follow_links(item: dict) -> list[dict]:
     if issn and not ncid:
         out.append({"via": "ISSN", "value": issn, "next": f"books --issn {issn.replace('-', '')}  (journal NCID)"})
     return out
+
+
+def _library_item(url: Optional[str], name: Optional[str], links: list, provider: str) -> dict:
+    """A library row with the common item fields plus library_id and name."""
+    fa = _last_segment(url)
+    return {"source_id": fa, "library_id": fa, "title": name, "name": name, "creators": [],
+            "date": None, "identifiers": [{"type": "FANO", "value": fa}] if fa else [],
+            "links": links, "provider": provider, "status": "ok"}
+
+
+def _public(fn: Callable) -> Callable:
+    """Output boundary of every public call: mask the appid in results and in ValueError text."""
+    @functools.wraps(fn)
+    def wrapper(self: "CiNiiClient", *args: Any, **kwargs: Any) -> Any:
+        try:
+            result = fn(self, *args, **kwargs)
+        except ValueError as e:
+            raise ValueError(self.mask(str(e))) from None
+        return self.sanitize(result)
+    return wrapper
 
 
 # ── the client ──────────────────────────────────────────────────
@@ -214,7 +289,6 @@ class CiNiiClient:
         self._sleep = sleep
         self._clock = clock
         self._stderr = stderr
-        self._last = None  # time of the last request
 
     # ── appid policy (owner decision C1: use if set, else warn once and go on) ──
 
@@ -223,30 +297,41 @@ class CiNiiClient:
         global _APPID_NOTE_SHOWN
         if self._appid:
             return {"appid": self._appid}
-        if not _APPID_NOTE_SHOWN:
-            print(APPID_NOTE, file=self._stderr or sys.stderr)
-            _APPID_NOTE_SHOWN = True
+        with _LOCK:
+            if not _APPID_NOTE_SHOWN:
+                print(APPID_NOTE, file=self._stderr or sys.stderr)
+                _APPID_NOTE_SHOWN = True
         return {}
 
     def mask(self, text: Any) -> Any:
-        """Hide the appid in any text we show (URLs, errors, raw bodies)."""
-        if not isinstance(text, str):
-            return text
-        if self._appid:
-            text = text.replace(self._appid, "***")
-            text = text.replace(urllib.parse.quote(self._appid, safe=""), "***")
-        return re.sub(r"(appid=)[^&\s\"'<>]+", r"\1***", text)
+        """Hide the appid in one piece of text (URLs, errors, raw bodies)."""
+        return _mask_text(text, self._appid) if isinstance(text, str) else text
+
+    def sanitize(self, obj: Any) -> Any:
+        """Mask the appid in every string of a result (dicts, lists, nested)."""
+        if isinstance(obj, str):
+            return self.mask(obj)
+        if isinstance(obj, dict):
+            return {self.mask(k) if isinstance(k, str) else k: self.sanitize(v) for k, v in obj.items()}
+        if isinstance(obj, (list, tuple)):
+            return [self.sanitize(v) for v in obj]
+        return obj
 
     # ── transport ──
 
-    def _throttle(self) -> None:
-        if self._last is not None:
-            gap = self._clock() - self._last
-            if gap < self._min_interval:
-                self._sleep(self._min_interval - gap)
-        self._last = self._clock()
+    def _throttle(self) -> float:
+        """Keep min_interval between requests of all clients in this process. Returns seconds slept."""
+        slept = 0.0
+        if _SHARED["clock"] is self._clock and _SHARED["last"] is not None:
+            gap = self._clock() - _SHARED["last"]
+            if 0 <= gap < self._min_interval:
+                slept = self._min_interval - gap
+                self._sleep(slept)
+        _SHARED["last"] = self._clock()
+        _SHARED["clock"] = self._clock
+        return slept
 
-    def _http_get(self, url: str, accept: str) -> tuple[int, dict, bytes]:
+    def _http_get(self, url: str, accept: str) -> tuple:
         req = urllib.request.Request(url, headers={"User-Agent": self._ua, "Accept": accept})
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as resp:
@@ -265,44 +350,55 @@ class CiNiiClient:
 
     def _request(self, url: str, params: Optional[dict] = None, api: bool = True,
                  accept: str = "application/json") -> dict:
-        """GET with throttle, appid policy and the 429/503 retry policy.
+        """GET with the process lock, spacing, appid policy and the 429/503 retry policy.
 
         Returns {http_status, headers, body, request_url (masked)} or, on failure,
-        {status, error, request_url, retry_after?}.
+        {status, error, request_url, retry_after?, retry_at?, _text?}.
         """
-        clean = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
+        clean = {k: v for k, v in (params or {}).items()
+                 if v is not None and v != "" and k.lower() != "appid"}
         if api:
             clean.update(self._appid_params())
         full = url + ("?" + urllib.parse.urlencode(clean) if clean else "")
         shown = self.mask(full)
         waited, retries = 0.0, 0
         while True:
-            self._throttle()
-            try:
-                status, headers, body = self._http_get(full, accept)
-            except (URLError, TimeoutError, OSError) as e:
-                return {"status": "error", "error": self.mask(f"network error: {e}"), "request_url": shown}
+            with _LOCK:
+                waited += self._throttle()
+                try:
+                    status, headers, body = self._http_get(full, accept)
+                except (URLError, TimeoutError, OSError, http.client.HTTPException) as e:
+                    return {"status": "error", "request_url": shown,
+                            "error": f"network error: {type(e).__name__}: {e}"}
             if status in (429, 503):
                 ra = parse_retry_after(headers.get("retry-after"))
                 wait = ra if ra is not None else RETRY_WAITS[min(retries, len(RETRY_WAITS) - 1)]
-                if retries >= self._max_retries or waited + wait > self._wait_budget:
-                    retry_at = (datetime.now(timezone.utc) + timedelta(seconds=wait)).isoformat(timespec="seconds")
+                step = max(wait, self._min_interval)   # spacing is part of the wait, not on top of it
+                if retries >= self._max_retries or not math.isfinite(step) or waited + step > self._wait_budget:
+                    retry_after = wait if math.isfinite(wait) else None
+                    retry_at = _retry_at(wait)
+                    when = f"about {int(wait)} s (until {retry_at})" if retry_after is not None \
+                        else "an unknown, very long time"
+                    text = body.decode("utf-8", errors="replace") if body else ""
                     if status == 429:
                         return {"status": "rate_limited", "http_status": 429, "request_url": shown,
-                                "retry_after": wait, "retry_at": retry_at,
-                                "error": f"CiNii answered 429 (too many requests). Wait about {int(wait)} s "
-                                         f"(until {retry_at}) and try again."}
+                                "retry_after": retry_after, "retry_at": retry_at, "_text": text,
+                                "error": f"CiNii answered 429 (too many requests). Wait {when} and try again."}
                     return {"status": "unavailable", "http_status": 503, "request_url": shown,
-                            "retry_after": wait, "retry_at": retry_at,
-                            "error": f"CiNii answered 503 (service unavailable). Try again after {retry_at}."}
-                self._sleep(wait)
-                waited += wait
+                            "retry_after": retry_after, "retry_at": retry_at, "_text": text,
+                            "error": f"CiNii answered 503 (service unavailable). Wait {when} and try again."}
+                self._sleep(step)
+                waited += step
                 retries += 1
                 continue
             return {"http_status": status, "headers": headers, "body": body, "request_url": shown}
 
-    def _get_json(self, url: str, params: Optional[dict] = None, api: bool = True) -> tuple[Any, dict]:
-        """(parsed JSON or None, info). info has status/error when parsing is impossible."""
+    def _get_json(self, url: str, params: Optional[dict] = None, api: bool = True,
+                  validate: Optional[Callable[[Any], Any]] = None) -> tuple:
+        """(validated result or None, info). info has status/error when there is no usable answer.
+
+        `validate(data)` returns what the caller needs, or raises _ShapeError.
+        """
         r = self._request(url, params, api=api)
         info = {"request_url": r["request_url"]}
         if "status" in r:                      # transport-level failure
@@ -313,7 +409,10 @@ class CiNiiClient:
         text = body.decode("utf-8", errors="replace") if body else ""
         info["_text"] = text
         if st == 202 and (hd.get("x-amzn-waf-action") or "").lower() == "challenge":
-            info.update(status="unavailable", error=CHALLENGE_MSG)
+            size = "empty body" if not body else f"body of {len(body)} bytes"
+            info.update(status="unavailable", reason="challenge",
+                        error="full record unavailable (CiNii's web firewall asked for a browser "
+                              f"challenge: HTTP 202, {size}, x-amzn-waf-action: challenge)")
             return None, info
         if 200 <= st < 300 and not text.strip():
             info.update(status="unavailable", error=EMPTY_MSG + f" (HTTP {st})")
@@ -331,13 +430,42 @@ class CiNiiClient:
             info.update(status="error", error=f"HTTP {st}")
             return None, info
         try:
-            return json.loads(text), info
+            data = json.loads(text)
         except json.JSONDecodeError:
-            info.update(status="error", error=self.mask(f"response is not JSON (HTTP {st}): {text[:150]!r}"))
+            info.update(status="error", error=f"response is not JSON (HTTP {st}): {text[:150]!r}")
+            return None, info
+        try:
+            return (validate(data) if validate else data), info
+        except _ShapeError as e:
+            info.update(status="error", error=f"unexpected response shape: {e}")
             return None, info
 
+    @staticmethod
+    def _channel(graph: bool) -> Callable[[Any], tuple]:
+        """Validator for an OpenSearch JSON answer → (channel, items, total)."""
+        def check(data: Any) -> tuple:
+            if not isinstance(data, dict):
+                raise _ShapeError(f"expected a JSON object, got {type(data).__name__}")
+            if graph:
+                g = data.get("@graph")
+                if not isinstance(g, list) or not g or not isinstance(g[0], dict):
+                    raise _ShapeError("no @graph[0] channel")
+                ch = g[0]
+            else:
+                if "@graph" in data:
+                    raise _ShapeError("found @graph; this is not a CiNii Research search answer")
+                ch = data
+            total = _to_int(ch.get("opensearch:totalResults"))
+            if total is None or total < 0:
+                raise _ShapeError("no valid opensearch:totalResults")
+            items = ch.get("items", [])
+            if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+                raise _ShapeError("items is not a list of records")
+            return ch, items, total
+        return check
+
     def _envelope(self, info: dict, source: str, raw: bool, items: Optional[list] = None,
-                  total: Optional[int] = None, start: Optional[int] = None, **extra) -> dict:
+                  total: Optional[int] = None, start: Optional[int] = None, **extra: Any) -> dict:
         items = items or []
         status = info.get("status")
         if status is None:
@@ -352,8 +480,13 @@ class CiNiiClient:
             env["raw"] = self.mask(info.get("_text", ""))
         return env
 
+    def _invalid(self, source: str, message: str, raw: bool) -> dict:
+        """Search envelope for a local validation error (no request is sent)."""
+        return self._envelope({"status": "error", "error": message, "request_url": None}, source, raw)
+
     # ── CiNii Research: search ──
 
+    @_public
     def search(self, q: Optional[str] = None, type: str = "all", *, v2: bool = False,
                title: Optional[str] = None, creator: Optional[str] = None, name: Optional[str] = None,
                year_from: Optional[str] = None, year_until: Optional[str] = None,
@@ -370,16 +503,19 @@ class CiNiiClient:
         type: all (v1 = research products and projects, incl. research data), articles, books,
         dissertations, data, projects, researchers (always v2), projectsAndProducts (v2).
         v2=True uses /opensearch/v2/ (v2 'all' also includes researchers).
-        start is 1-based (max 10000); count 1-200.
+        start is 1-based (max 10000); count 1-200. `extra` adds other documented
+        parameters; it may not set appid or format. Invalid arguments give status 'error'.
         """
+        src = "cinii_research_opensearch"
         if type not in ALL_TYPES:
-            raise ValueError(f"Unknown type {type!r}. Use one of: {', '.join(ALL_TYPES)}")
-        if not 1 <= int(count) <= 200:
-            raise ValueError("count must be 1-200 (CiNii Research limit)")
-        if not 1 <= int(start) <= 10000:
-            raise ValueError("start must be 1-10000 (CiNii Research limit)")
+            return self._invalid(src, f"Unknown type {type!r}. Use one of: {', '.join(ALL_TYPES)}", raw)
         if full_title and type != "books":
-            raise ValueError("full_title (isFullTitle) works only with type='books' (NII documentation)")
+            return self._invalid(src, "full_title (isFullTitle) works only with type='books' "
+                                      "(NII documentation)", raw)
+        reserved = {k for k in (extra or {}) if str(k).lower() in ("appid", "format")}
+        if reserved:
+            return self._invalid(src, f"extra may not set {', '.join(sorted(reserved))} "
+                                      f"(use {APPID_ENV} for the appid)", raw)
         path = f"v2/{type}" if (v2 or type in V2_ONLY_TYPES) else type
         params = {"q": q, "title": title, "creator": creator, "name": name,
                   "from": year_from, "until": year_until, "languageType": language_type,
@@ -390,14 +526,19 @@ class CiNiiClient:
                   "projectId": project_id, "issn": issn, "isbn": isbn,
                   "sortorder": sortorder, "start": start, "count": count}
         params.update(extra or {})
+        c, s = _to_int(params.get("count")), _to_int(params.get("start"))
+        if c is None or not 1 <= c <= 200:
+            return self._invalid(src, "count must be 1-200 (CiNii Research limit)", raw)
+        if s is None or not 1 <= s <= 10000:
+            return self._invalid(src, "start must be 1-10000 (CiNii Research limit)", raw)
         params["format"] = "json"
-        data, info = self._get_json(f"{RESEARCH_BASE}/opensearch/{path}", params)
-        if data is None:
-            return self._envelope(info, "cinii_research_opensearch", raw)
-        items = [self.normalise_research_hit(i) for i in _as_list(data.get("items"))]
-        total = _to_int(data.get("opensearch:totalResults"))
-        st = _to_int(data.get("opensearch:startIndex")) or int(start)
-        return self._envelope(info, "cinii_research_opensearch", raw, items, total, st)
+        got, info = self._get_json(f"{RESEARCH_BASE}/opensearch/{path}", params,
+                                   validate=self._channel(graph=False))
+        if got is None:
+            return self._envelope(info, src, raw)
+        ch, items, total = got
+        st = _to_int(ch.get("opensearch:startIndex")) or s
+        return self._envelope(info, src, raw, [self.normalise_research_hit(i) for i in items], total, st)
 
     @staticmethod
     def normalise_research_hit(it: dict) -> dict:
@@ -422,7 +563,7 @@ class CiNiiClient:
         pub = {k: str(v) for k, v in pub.items() if v not in (None, "")}
         item = {"source_id": crid, "title": _text(it.get("title")),
                 "creators": [str(c) for c in _as_list(it.get("dc:creator")) if c],
-                "date": it.get("prism:publicationDate") or it.get("dc:date"),
+                "date": _first_value(it.get("prism:publicationDate"), it.get("dc:date")),
                 "type": it.get("dc:type"), "identifiers": ids, "links": links,
                 "provider": "CiNii Research (NII)", "status": "ok"}
         if it.get("dc:publisher"):
@@ -431,6 +572,9 @@ class CiNiiClient:
             item["publication"] = pub
         if it.get("description"):
             item["description"] = _text(it.get("description"))
+        subjects = [t for t in (_text(x) for x in _as_list(it.get("dc:subject"))) if t]
+        if subjects:
+            item["subjects"] = subjects
         for k in ("ndl:degreeName", "ndl:dissertationNumber"):
             if it.get(k):
                 item[k.split(":")[1]] = it[k]
@@ -438,23 +582,33 @@ class CiNiiClient:
 
     # ── CiNii Research: one full record ──
 
+    @_public
     def record(self, crid: str, summary: Optional[dict] = None, title: Optional[str] = None,
                doi: Optional[str] = None, fallback: bool = True, raw: bool = False) -> dict:
         """Full record /crid/<CRID>.json.
 
         In Nov 2026 this route answered HTTP 202 with an empty body and an AWS WAF
         challenge header for scripts. Then the result has status 'unavailable', keeps
-        the CRID permalink, and keeps a summary only if its CRID is the same CRID:
-        the `summary` you pass, or a doi=/title= search hit (one extra request).
-        With fallback=True and a known NCID, it also fetches the CiNii Books record
-        and labels it with its own source.
+        the CRID permalink, and keeps a summary only if its CRID is the same CRID.
+        Only for that firewall challenge does the client fetch more (fallback=True):
+        a doi=/title= search hit with the same CRID, and the CiNii Books record of a
+        known NCID, labelled with its own source. For 429/503/403 and other errors it
+        returns at once (a matching `summary` you pass in is still kept).
         """
         crid = crid_of(crid)
         permalink = f"{RESEARCH_BASE}/crid/{crid}"
-        data, info = self._get_json(f"{RESEARCH_BASE}/crid/{crid}.json")
+
+        def check(d: Any) -> Any:
+            if not isinstance(d, dict) or not d.get("@id"):
+                raise _ShapeError("expected a JSON-LD record with @id")
+            seg = _last_segment(d["@id"])
+            if seg != crid:
+                raise _ShapeError(f"record @id is {seg!r}, not CRID {crid}")
+            return d
+
+        data, info = self._get_json(f"{RESEARCH_BASE}/crid/{crid}.json", validate=check)
         if data is not None:
-            item = self.parse_detail(data)
-            out = {"status": "ok", "item": item, "source": "cinii_research_detail",
+            out = {"status": "ok", "item": self.parse_detail(data), "source": "cinii_research_detail",
                    "request_url": info["request_url"]}
             if raw:
                 out["raw"] = self.mask(info.get("_text", ""))
@@ -466,12 +620,13 @@ class CiNiiClient:
                 out[k] = info[k]
         if raw:
             out["raw"] = self.mask(info.get("_text", ""))
+        challenged = info.get("reason") == "challenge"
         item = None
         if summary and summary.get("source_id") == crid:
             item = dict(summary, summary_source="caller's search hit")
         elif summary:
             out["note"] = "the summary passed in has a different CRID; not used"
-        if item is None and fallback and (doi or title) and out["status"] != "rate_limited":
+        if item is None and challenged and fallback and (doi or title):
             kind = "articles" if doi else "all"
             hit = self.search(type=kind, doi=doi, title=None if doi else title, count=20)
             match = [i for i in hit.get("items", []) if i.get("source_id") == crid]
@@ -489,7 +644,7 @@ class CiNiiClient:
         _add_link(item.setdefault("links", []), "permalink", permalink)
         out["item"] = item
         ncid = identifier(item, "NCID")
-        if fallback and ncid and out["status"] != "rate_limited":
+        if challenged and fallback and ncid:
             fb = self.book(ncid)
             out["fallback"] = {"source": "cinii_books_ncid", "status": fb["status"],
                                "item": fb.get("item"), "error": fb.get("error")}
@@ -498,7 +653,7 @@ class CiNiiClient:
     @staticmethod
     def parse_detail(d: dict) -> dict:
         """CiNii Research JSON-LD detail (schema: support.nii.ac.jp/en/cir/r_json) → normalised dict."""
-        url = d.get("@id", "")
+        url = d.get("@id", "") or ""
         crid = _last_segment(url)
         ids: list = [{"type": "CRID", "value": crid}] if crid else []
         for p in _as_list(d.get("productIdentifier")):
@@ -530,16 +685,16 @@ class CiNiiClient:
         for r in _as_list(d.get("relatedProduct")):
             if not isinstance(r, dict):
                 continue
-            rids = []
+            rids: list = []
             for p in _as_list(r.get("productIdentifier")):
                 node = p.get("identifier", p) if isinstance(p, dict) else {}
                 _add_id(rids, str(node.get("@type", "ID")), node.get("@value"))
             related.append({"source_id": _last_segment(r.get("@id")), "type": r.get("@type"),
-                            "title": _text(r.get("dc:title")),
+                            "title": _text(r.get("jpcoar:relatedTitle")) or _text(r.get("dc:title")),
                             "relation": [str(x) for x in _as_list(r.get("relationType"))],
                             "identifiers": rids})
         item = {"source_id": crid, "title": _text(d.get("dc:title")), "creators": creators,
-                "date": pub.get("prism:publicationDate") or d.get("dc:date"),
+                "date": _first_value(pub.get("prism:publicationDate"), d.get("dc:date")),
                 "type": d.get("@type"), "identifiers": ids, "links": links,
                 "provider": "CiNii Research (NII)", "status": "ok"}
         if d.get("resourceType"):
@@ -555,6 +710,7 @@ class CiNiiClient:
 
     # ── CiNii Books ──
 
+    @_public
     def books_search(self, q: Optional[str] = None, *, title: Optional[str] = None,
                      author: Optional[str] = None, publisher: Optional[str] = None,
                      isbn: Optional[str] = None, issn: Optional[str] = None,
@@ -563,21 +719,21 @@ class CiNiiClient:
                      material: Optional[int] = None, p: int = 1, count: int = 20,
                      raw: bool = False) -> dict:
         """CiNii Books OpenSearch. `p` is the 1-based page; the reply's startIndex is 0-based."""
-        if int(p) < 1 or int(count) < 1:
-            raise ValueError("p and count must be 1 or more")
+        src = "cinii_books_opensearch"
+        if _to_int(p) is None or _to_int(count) is None or int(p) < 1 or int(count) < 1:
+            return self._invalid(src, "p and count must be 1 or more", raw)
         params = {"q": q, "title": title, "author": author, "publisher": publisher,
                   "isbn": isbn, "issn": issn, "ncid": ncid, "year_from": year_from,
                   "year_to": year_to, "title_exact": "true" if title_exact else None,
                   "type": material, "p": p, "count": count, "format": "json"}
-        data, info = self._get_json(f"{BOOKS_BASE}/books/opensearch/search", params)
-        if data is None:
-            return self._envelope(info, "cinii_books_opensearch", raw)
-        ch = (data.get("@graph") or [{}])[0]
-        items = [self.normalise_books_hit(i) for i in _as_list(ch.get("items"))]
-        total = _to_int(ch.get("opensearch:totalResults"))
+        got, info = self._get_json(f"{BOOKS_BASE}/books/opensearch/search", params,
+                                   validate=self._channel(graph=True))
+        if got is None:
+            return self._envelope(info, src, raw)
+        ch, items, total = got
         si = _to_int(ch.get("opensearch:startIndex"))
         st = si + 1 if si is not None else (int(p) - 1) * int(count) + 1
-        return self._envelope(info, "cinii_books_opensearch", raw, items, total, st)
+        return self._envelope(info, src, raw, [self.normalise_books_hit(i) for i in items], total, st)
 
     @staticmethod
     def normalise_books_hit(it: dict) -> dict:
@@ -597,10 +753,11 @@ class CiNiiClient:
         return {"source_id": ncid, "title": _text(it.get("title")),
                 "creators": [str(c) for c in _as_list(it.get("dc:creator")) if c],
                 "publisher": ", ".join(str(_text(x)) for x in _as_list(it.get("dc:publisher"))) or None,
-                "date": it.get("prism:publicationDate") or it.get("dc:date"),
+                "date": _first_value(it.get("prism:publicationDate"), it.get("dc:date")),
                 "owner_count": _to_int(it.get("cinii:ownerCount")),
                 "identifiers": ids, "links": links, "provider": "CiNii Books (NII)", "status": "ok"}
 
+    @_public
     def book(self, ncid: str, raw: bool = False) -> dict:
         """CiNii Books record /ncid/<NCID>.json with the holding libraries (bibo:owner).
 
@@ -609,17 +766,29 @@ class CiNiiClient:
         ncid = (ncid or "").strip()
         if not re.fullmatch(r"[A-Z]{2}\d{7}[\dX]", ncid):
             raise ValueError(f"Not an NCID: {ncid!r} (looks like BN03966690)")
-        data, info = self._get_json(f"{BOOKS_BASE}/ncid/{ncid}.json")
+
+        def check(d: Any) -> dict:
+            if not isinstance(d, dict):
+                raise _ShapeError(f"expected a JSON object, got {type(d).__name__}")
+            g = d.get("@graph")
+            if not isinstance(g, list) or not g or not isinstance(g[0], dict):
+                raise _ShapeError("no @graph[0] record")
+            node = g[0]
+            got = node.get("cinii:ncid") or _last_segment(str(node.get("@id") or "").split("#")[0])
+            if got != ncid:
+                raise _ShapeError(f"record is {got!r}, not NCID {ncid}")
+            return node
+
+        node, info = self._get_json(f"{BOOKS_BASE}/ncid/{ncid}.json", validate=check)
         out = {"status": info.get("status", "ok"), "request_url": info["request_url"],
                "source": "cinii_books_ncid"}
         for k in ("error", "retry_after", "retry_at", "http_status"):
-            if k in info and data is None:
+            if k in info and node is None:
                 out[k] = info[k]
         if raw:
             out["raw"] = self.mask(info.get("_text", ""))
-        if data is None:
+        if node is None:
             return out
-        node = (data.get("@graph") or [{}])[0]
         out["item"] = self.parse_books_record(node)
         out["holdings_summary"] = out["item"].pop("holdings_summary")
         return out
@@ -628,7 +797,8 @@ class CiNiiClient:
     def parse_books_record(b: dict) -> dict:
         titles = _as_list(b.get("dc:title"))
         title = next((_text(t) for t in titles if not (isinstance(t, dict) and t.get("@language"))), None)
-        reading = next((_text(t) for t in titles if isinstance(t, dict) and t.get("@language") == "ja-hrkt"), None)
+        reading = next((t for t in titles if isinstance(t, dict) and t.get("@language")
+                        and t.get("@value")), None)
         ncid = b.get("cinii:ncid") or _last_segment((b.get("@id") or "").split("#")[0])
         ids: list = []
         _add_id(ids, "NCID", ncid)
@@ -639,7 +809,7 @@ class CiNiiClient:
                 _add_id(ids, "ISBN", pid.split(":")[-1])
             elif pid.startswith("urn:issn:"):
                 _add_id(ids, "ISSN", pid.split(":")[-1])
-        holdings = [CiNiiClient._owner(o) for o in _as_list(b.get("bibo:owner"))]
+        holdings = [CiNiiClient._owner(o) for o in _as_list(b.get("bibo:owner")) if isinstance(o, dict)]
         makers = []
         for m in _as_list(b.get("foaf:maker")):
             names = _as_list(m.get("foaf:name")) if isinstance(m, dict) else []
@@ -649,13 +819,16 @@ class CiNiiClient:
         links: list = []
         _add_link(links, "permalink", f"{BOOKS_BASE}/ncid/{ncid}")
         _add_link(links, "record_json", _id_of(b.get("foaf:isPrimaryTopicOf")))
-        dates = _as_list(b.get("prism:publicationDate")) or _as_list(b.get("dc:date"))
-        item = {"source_id": ncid, "title": title, "title_reading": reading,
+        item = {"source_id": ncid, "title": title,
+                # transcription of the title: ja-hrkt (kana) for Japanese, ko (hangul) for Korean, ...
+                "title_reading": str(reading["@value"]) if reading else None,
+                "title_reading_language": reading["@language"] if reading else None,
                 "alternative_titles": [str(_text(a)) for a in _as_list(b.get("dcterms:alternative"))],
                 "creators": [str(_text(c)) for c in _as_list(b.get("dc:creator"))],
                 "authors": makers,
                 "publisher": ", ".join(str(_text(p)) for p in _as_list(b.get("dc:publisher"))) or None,
-                "date": str(dates[0]) if dates else None, "type": b.get("@type"),
+                "date": _first_value(b.get("prism:publicationDate"), b.get("dc:date")),
+                "type": b.get("@type"),
                 "language": b.get("dc:language"), "extent": b.get("dcterms:extent"),
                 "identifiers": ids, "links": links, "provider": "CiNii Books (NII)",
                 "holdings": holdings, "status": "ok"}
@@ -672,18 +845,19 @@ class CiNiiClient:
         links: list = []
         _add_link(links, "permalink", url)
         _add_link(links, "opac", _id_of(o.get("rdfs:seeAlso")))   # NCID record: seeAlso = the library's OPAC
-        return {"library_id": _last_segment(url), "name": _text(o.get("foaf:name")), "links": links}
+        return _library_item(url, _text(o.get("foaf:name")), links, "CiNii Books (NII)")
 
     @staticmethod
     def _holdings_summary(provider_count: Optional[int], holdings: list) -> dict:
-        ids = [h.get("library_id") for h in holdings]
+        ids = {h.get("library_id") for h in holdings if h.get("library_id")}
         return {"provider_count": provider_count, "entries": len(holdings),
-                "unique_libraries": len(set(ids)),
+                "unique_libraries": len(ids),
                 "without_opac_link": sum(1 for h in holdings
                                          if not any(l["role"] == "opac" for l in h["links"]))}
 
     # ── CiNii Research: holdings and libraries ──
 
+    @_public
     def holders(self, ncid: str, *, year: Optional[str] = None, vol: Optional[str] = None,
                 issue: Optional[str] = None, fano: Optional[str] = None, raw: bool = False) -> dict:
         """Libraries that hold an NCID: /opensearch/holder (one call, never paged).
@@ -691,47 +865,61 @@ class CiNiiClient:
         year/vol/issue apply to journals only. In our test (2026-11-20) `year` changed the
         answer but `issue` did not, so treat an issue filter as unproven.
         """
+        src = "cinii_research_holder"
         ncid = (ncid or "").strip()
         params = {"ncid": ncid, "year": year, "vol": vol, "issue": issue, "fano": fano, "format": "json"}
-        data, info = self._get_json(f"{RESEARCH_BASE}/opensearch/holder", params)
-        if data is None:
-            return self._envelope(info, "cinii_research_holder", raw, ncid=ncid)
-        ch = (data.get("@graph") or [{}])[0]
+        got, info = self._get_json(f"{RESEARCH_BASE}/opensearch/holder", params,
+                                   validate=self._channel(graph=True))
+        if got is None:
+            return self._envelope(info, src, raw, ncid=ncid)
+        ch, rows, total = got
         items = []
-        for it in _as_list(ch.get("items")):
+        for it in rows:
             url = it.get("@id") or _id_of(it.get("link"))
             links: list = []
             _add_link(links, "permalink", _id_of(it.get("link")) or url)
             _add_link(links, "library_json", _id_of(it.get("rdfs:seeAlso")))  # holder search: seeAlso = library JSON
             _add_link(links, "opac", _id_of(it.get("cir:catalogUrl")))
-            items.append({"library_id": _last_segment(url), "name": _text(it.get("title")), "links": links})
-        total = _to_int(ch.get("opensearch:totalResults"))
+            items.append(_library_item(url, _text(it.get("title")), links, "CiNii Research (NII)"))
         filters = {k: v for k, v in (("year", year), ("vol", vol), ("issue", issue), ("fano", fano)) if v}
-        return self._envelope(info, "cinii_research_holder", raw, items, total, 1 if items else None,
-                              ncid=ncid, filters=filters,
+        # Not paged: a valid answer always starts at position 1.
+        return self._envelope(info, src, raw, items, total, 1, ncid=ncid, filters=filters,
                               holdings_summary=self._holdings_summary(total, items))
 
+    @_public
     def library(self, name: str, p: int = 1, count: int = 20, raw: bool = False) -> dict:
         """Find a library by FA-ID (exact) or by name (partial): /opensearch/library (paged by p)."""
+        src = "cinii_research_library"
+        if _to_int(p) is None or _to_int(count) is None or int(p) < 1 or int(count) < 1:
+            return self._invalid(src, "p and count must be 1 or more", raw)
         params = {"name": name, "p": p, "count": count, "format": "json"}
-        data, info = self._get_json(f"{RESEARCH_BASE}/opensearch/library", params)
-        if data is None:
-            return self._envelope(info, "cinii_research_library", raw)
-        ch = (data.get("@graph") or [{}])[0]
+        got, info = self._get_json(f"{RESEARCH_BASE}/opensearch/library", params,
+                                   validate=self._channel(graph=True))
+        if got is None:
+            return self._envelope(info, src, raw)
+        ch, rows, total = got
         items = []
-        for it in _as_list(ch.get("items")):
+        for it in rows:
             url = it.get("@id")
             links: list = []
             _add_link(links, "permalink", _id_of(it.get("link")) or url)
             _add_link(links, "library_json", _id_of(it.get("rdfs:seeAlso")))
-            items.append({"library_id": _last_segment(url), "name": _text(it.get("title")), "links": links})
-        total = _to_int(ch.get("opensearch:totalResults"))
+            items.append(_library_item(url, _text(it.get("title")), links, "CiNii Research (NII)"))
         si = _to_int(ch.get("opensearch:startIndex"))
         st = si + 1 if si is not None else (int(p) - 1) * int(count) + 1
-        return self._envelope(info, "cinii_research_library", raw, items, total, st)
+        return self._envelope(info, src, raw, items, total, st)
 
 
 # ── command line ────────────────────────────────────────────────
+
+class _Parser(argparse.ArgumentParser):
+    """argparse with the appid masked in its error messages (they can echo arguments)."""
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        self.print_usage(sys.stderr)
+        appid = (os.environ.get(APPID_ENV) or "").strip()
+        self.exit(2, _mask_text(f"{self.prog}: error: {message}\n", appid))
+
 
 def _fmt_item(i: dict, n: Optional[int] = None) -> str:
     head = f"{n}. " if n is not None else ""
@@ -745,7 +933,8 @@ def _fmt_item(i: dict, n: Optional[int] = None) -> str:
     if pub:
         lines.append("   in: " + ", ".join(f"{k} {v}" for k, v in pub.items()))
     if i.get("owner_count") is not None:
-        lines.append(f"   held by {i['owner_count']} libraries (CiNii's count)")
+        # CiNii's own number of holding entries; not a count of distinct libraries.
+        lines.append(f"   CiNii owner count: {i['owner_count']}")
     if ids:
         lines.append(f"   ids: {ids}")
     for l in i.get("links", []):
@@ -771,14 +960,18 @@ def _print_text(cmd: str, res: dict) -> None:
         print(f"[{status}] {res['error']}")
     if cmd in ("search", "books", "library", "holders"):
         if status in ("ok", "zero"):
-            print(f"[{status}] total {res.get('total')} | showing {res.get('count')} from position {res.get('start')}")
+            if cmd == "holders":   # not paged: no position to show
+                print(f"[{status}] total {res.get('total')} | showing {res.get('count')}")
+            else:
+                print(f"[{status}] total {res.get('total')} | showing {res.get('count')} "
+                      f"from position {res.get('start')}")
         if cmd == "holders" and status in ("ok", "zero"):
             print(_fmt_holdings(res["items"], res.get("holdings_summary")))
             if res.get("filters", {}).get("issue") or res.get("filters", {}).get("vol"):
                 print("Note: in our test (2026-11-20) the issue filter did not change the answer. "
                       "Read this as a title- or year-level holding, not proof of one issue.")
         elif cmd == "library":
-            for n, x in enumerate(res.get("items", []), 1):
+            for n, x in enumerate(res.get("items", []), res.get("start") or 1):
                 print(f"{n}. {x['name']} ({x['library_id']})")
         else:
             for n, it in enumerate(res.get("items", []), res.get("start") or 1):
@@ -791,7 +984,8 @@ def _print_text(cmd: str, res: dict) -> None:
         item = res.get("item") or {}
         if item.get("summary_source"):
             print(f"summary kept from: {item['summary_source']}")
-        print(_fmt_item(item))
+        if item:
+            print(_fmt_item(item))
         for f in follow_links(item):
             print(f"   next via {f['via']}: " + (f.get("next") or f.get("url")))
         fb = res.get("fallback")
@@ -805,15 +999,15 @@ def _print_text(cmd: str, res: dict) -> None:
             print(f"[{status}]")
             print(_fmt_item(item))
             if item.get("title_reading"):
-                print(f"   reading: {item['title_reading']}")
+                print(f"   reading ({item.get('title_reading_language')}): {item['title_reading']}")
             print(_fmt_holdings(item.get("holdings", []), res.get("holdings_summary")))
 
 
 def _main(argv: Optional[list] = None) -> int:
-    common = argparse.ArgumentParser(add_help=False)
+    common = _Parser(add_help=False)
     common.add_argument("--json", action="store_true", help="print the normalised result as JSON")
     common.add_argument("--raw", action="store_true", help="include the original response text (appid masked)")
-    ap = argparse.ArgumentParser(prog="cinii_research.py", description=__doc__.split("\n\n")[0])
+    ap = _Parser(prog="cinii_research.py", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("search", parents=[common], help="search CiNii Research")
@@ -877,8 +1071,9 @@ def _main(argv: Optional[list] = None) -> int:
             res = api.holders(a.ncid, year=a.year, vol=a.vol, issue=a.issue, fano=a.fano, raw=a.raw)
         else:
             res = api.library(" ".join(a.name), p=a.p, count=a.count, raw=a.raw)
-    except ValueError as e:
-        res = {"status": "error", "error": str(e)}
+    except ValueError as e:   # record/book: bad CRID or NCID (no request sent)
+        res = {"status": "error", "error": str(e), "item": None}
+    res = api.sanitize(res)   # the output boundary: nothing below prints an unmasked string
     if a.json:
         print(json.dumps(res, ensure_ascii=False, indent=1))
     else:
