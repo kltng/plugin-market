@@ -1,7 +1,7 @@
 ---
 name: alma-sru-catalogs
 description: Search 21 research library catalogs at once through their public Alma SRU interfaces (no API key) — Michigan, Princeton, Yale, Penn, MIT, Duke, Pittsburgh, Illinois, UC Berkeley, UCLA, Toronto, Oxford (Bodleian), Cambridge, Edinburgh, Sydney, and six Taiwan universities (National Taiwan University 臺大, NCCU 政大, NCKU 成大, NSYSU 中山, NCHU 中興, CCU 中正). Use this skill whenever the user wants to find which libraries hold a book, compare holdings across universities, search UK/Canadian/Australian/Taiwanese university catalogs, compare subject headings and classification across cataloging traditions (LCSH vs Taiwan's Chinese headings), look up items at any of these libraries by title/author/subject/ISBN/OCLC/call number, or read MARC records with vernacular (880) Chinese/Japanese/Korean script. Returns call numbers, locations, availability, and online access per library.
-version: 1.2.0
+version: 1.2.1
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -189,8 +189,10 @@ Each summary has `mms_id`, `title`, `titles`, `author`, `authors`, `contributors
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[alma-sru-catalogs] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The records belong to the library that answered the search; name the library as the source of catalog data you use. When you report holdings, name each library in full (for example "Bodleian Libraries, University of Oxford" or "國立臺灣大學圖書館"). Some libraries have their own open-data terms; for example, Princeton releases its catalog data under CC0 and asks for attribution when possible. The search interface (SRU) is a feature of Alma, the library system made by Ex Libris (part of Clarivate). Ex Libris says SRU is meant for looking up records (interlibrary loan, copy cataloging, selection), not for bulk export, so keep searches small.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: alma-sru-catalogs* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

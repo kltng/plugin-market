@@ -1,7 +1,7 @@
 ---
 name: yale-library-catalog
 description: Search the Yale University Library catalog (Alma) through its public SRU interface, and Yale LUX (libraries, museums, and archives) through its JSON API. Use this skill whenever the user wants to look up items at Yale, check whether Yale holds a book and where it is shelved, search by title/author/subject/ISBN/OCLC/call number, read MARC records with vernacular (880) script fields, find Yale museum objects, archives, people, or places in LUX, or compare Yale holdings with other libraries. Returns call numbers, locations, availability, and online access links.
-version: 1.2.0
+version: 1.2.1
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -188,8 +188,10 @@ Each LUX summary has `id`, `type`, `label`, `names`, `identifiers`, `classified_
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[yale-library-catalog] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The records belong to Yale University Library; name the library as the source of catalog data you use. LUX ("LUX: Yale Collections Discovery", https://lux.collections.yale.edu) brings together Yale's libraries, museums and archives; credit the Yale unit that holds the item (it is named in the record) and check the rights statement before you reuse an image. The search interface (SRU) is a feature of Alma, the library system made by Ex Libris (part of Clarivate). Ex Libris says SRU is meant for looking up records (interlibrary loan, copy cataloging, selection), not for bulk export, so keep searches small.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: yale-library-catalog* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

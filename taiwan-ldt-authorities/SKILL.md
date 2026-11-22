@@ -1,7 +1,7 @@
 ---
 name: taiwan-ldt-authorities
 description: Look up Taiwan's library authority data in LDT@Library (臺灣鏈結資源系統, National Central Library + National Taiwan University) — Chinese personal name authorities with variant names and sources, Taiwan's Chinese Subject Headings (中文主題詞), and the Chinese classification (中文圖書分類法) — through its public reconciliation API and SPARQL endpoint (no API key). Use this skill when the user wants the authorized Chinese form of a person's name, all name variants (字, 號, romanizations), the sources a name was established from, Taiwan subject headings to compare with LCSH, or class numbers from the Chinese classification; or when reconciling names in a dataset (OpenRefine).
-version: 1.0.1
+version: 1.0.2
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -129,8 +129,10 @@ The HKCAN Chinese name authority linked-data service (hkcan.julac.org) is valuab
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[taiwan-ldt-authorities] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The data comes from LDT@Library (臺灣鏈結資源系統), built by the National Central Library (國家圖書館) and National Taiwan University Library (國立臺灣大學圖書館) with partner libraries. The site states no open licence; its footer reserves all rights (checked 2026-11-14). Looking up and citing single records is ordinary scholarly use: give the record URI and name LDT@Library and the two libraries. Ask them before you copy or republish the data in bulk.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: taiwan-ldt-authorities* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

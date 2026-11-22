@@ -1,7 +1,7 @@
 ---
 name: chgis-tgaz
 description: Query the China Historical GIS (CHGIS) Temporal Gazetteer (TGAZ) API to search for historical Chinese placenames from 222 BCE to 1911 CE. Use this skill when searching for information about historical Chinese places, administrative units, or geographic locations during the dynastic period. Applicable for queries about historical place names, administrative hierarchies, or when users mention specific Chinese locations with historical context.
-version: 1.1.2
+version: 1.1.3
 license: MIT
 creator: AI
 author: Kwok-leong Tang
@@ -148,8 +148,14 @@ name (县, 州, 厅) as a guide, or look up the record for its `feature_type`.
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[chgis-tgaz] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The data comes from the China Historical GIS (CHGIS), a project of the Fairbank Center for Chinese Studies at Harvard University and the Center for Historical Geographical Studies at Fudan University. CHGIS asks for this citation:
+
+> CHGIS, Version: 6. (c) Fairbank Center for Chinese Studies of Harvard University and the Center for Historical Geographical Studies at Fudan University, 2016.
+
+The CHGIS V6 page (https://chgis.fas.harvard.edu/data/chgis/v6/) gives the terms: "free for academic research, no commercial use, resale, or redistribution permitted." The Temporal Gazetteer (TGAZ) software was written by Merrick Lex Berman and William L. Hays. There is no separate citation for the TGAZ API; cite CHGIS and give the TGAZ record ID (for example `hvd_32180`).
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: chgis-tgaz* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

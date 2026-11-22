@@ -9,7 +9,7 @@ description: >-
   revision history). Reports line numbers, as text or JSON. Use when the user wants to validate, check or
   audit a TEI file, asks whether their TEI is correct or schema-valid, checks named-entity or date
   markup, or wants to check TEI exported by OCR or annotation tools before publishing.
-version: 1.1.0
+version: 1.1.1
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -162,8 +162,14 @@ A minimal valid file:
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[tei-validator] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The schema and the rules behind this skill are the work of the TEI Consortium (https://tei-c.org). The `tei_all.rng` schema and the TEI Guidelines are under two licences, CC BY 3.0 and BSD 2-Clause. The Consortium asks for this citation of the Guidelines:
+
+> TEI Consortium, eds. *TEI P5: Guidelines for Electronic Text Encoding and Interchange.* [Version number]. [Last modified date]. TEI Consortium. https://www.tei-c.org/guidelines/p5/ ([Date of access]).
+
+The version number and date are at the top of the cached schema file. The schema check is run by `xmllint`, part of libxml2 (Daniel Veillard and the libxml2 contributors).
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: tei-validator* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

@@ -1,7 +1,7 @@
 ---
 name: nlb-singapore
 description: Search the National Library Board (NLB) Singapore catalog for books, audiovisual materials, and digital resources via the official Catalogue API. Use this skill whenever the user wants to search Singapore's national library holdings, check book availability across NLB branches, look up titles by ISBN/BRN, find new arrivals, browse checkout trends, or retrieve detailed bibliographic records from NLB. Triggers when referencing Singapore library collections, Southeast Asian library holdings, or NLB resources.
-version: 1.0.2
+version: 1.0.3
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -196,8 +196,14 @@ Key locations: `TRL` (Lee Kong Chian Reference Library), `WRL` (Woodlands Region
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[nlb-singapore] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The data comes from the National Library Board, Singapore (NLB). NLB's open data is under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence), which requires "a conspicuous notice acknowledging the source of the datasets and including a link to the most recent version of this Licence". The licence gives this form:
+
+> Contains information from <name of dataset> accessed on <date> from <source> which is made available under the terms of the Singapore Open Data Licence version 1.0 https://data.gov.sg/open-data-licence
+
+Fill it in (for example "NLB Catalogue ... from the National Library Board, Singapore") and put it in anything you publish from this data. Digitized items in NLB's collections may carry their own rights; check each one.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: nlb-singapore* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

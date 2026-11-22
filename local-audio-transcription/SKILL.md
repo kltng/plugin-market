@@ -12,7 +12,7 @@ description: >-
   user wants to transcribe, caption or subtitle a recording locally, asks which speech model their machine
   can run, mentions Whisper, Qwen3-ASR, SenseVoice, Parakeet or diarization, or needs transcription of
   confidential interviews that must not leave the computer.
-version: 1.1.0
+version: 1.1.1
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -315,7 +315,8 @@ Without `gh`, give the user the link https://github.com/kltng/humanities-skills/
 - Keep jobs out of synced folders. Chunks are large and change often.
 - Do not run two model jobs at once on one machine; they share the memory.
 - Licences: Whisper is MIT; Qwen3-ASR is Apache 2.0; Parakeet is CC-BY-4.0; SenseVoice has its own model
-  licence. When the transcript is published, say which model made the first draft.
+  licence. When the transcript is published, say which model made the first draft and cite it (see
+  "Credit the source" at the end).
 
 ## Example Code
 
@@ -373,8 +374,17 @@ uv run SCRIPTS/report.py D:/transcription-jobs/lecture --describe "English lectu
 
 Field reports from finished jobs (step 6) are welcome too. Use the title `[local-audio-transcription] field report: ...`.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the model it used (OpenAI's Whisper, Alibaba's Qwen3-ASR or SenseVoice, NVIDIA's Parakeet):
+**Credit the source.** The transcript is made by open models from other teams. Say in your methods which model and version made the first draft, and cite it:
+
+- **Whisper large-v3-turbo**: OpenAI, MIT licence. Radford, Kim, Xu, Brockman, McLeavey and Sutskever, "Robust Speech Recognition via Large-Scale Weak Supervision", 2022, arXiv:2212.04356.
+- **Qwen3-ASR**: Alibaba Qwen team, Apache 2.0. Shi, Wang, Guo and others, "Qwen3-ASR Technical Report", 2026, arXiv:2601.21337.
+- **SenseVoice-Small**: FunAudioLLM (Alibaba Tongyi Lab). The weights use the [FunASR Model Open Source License](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE), which requires you to name the source and author and keep the model name. Paper: arXiv:2407.04051.
+- **Parakeet TDT 0.6B v3**: NVIDIA, CC-BY-4.0, so credit is required. Technical report: Sekoyan and others, "Canary-1B-v2 & Parakeet-TDT-0.6B-v3: Efficient and High-Performance Models for Multilingual ASR and AST", 2025, arXiv:2509.14128.
+- **Speaker labels**: the pyannote segmentation 3.0 model (Plaquet and Bredin, "Powerset multi-class cross entropy loss for neural speaker diarization", INTERSPEECH 2023; MIT) and a 3D-Speaker embedding model (Chen, Zheng, Wang, Cheng and others, "3D-Speaker-Toolkit: An Open Source Toolkit for Multi-modal Speaker Verification and Diarization", ICASSP 2025).
+- **Software that runs the models**: `mlx-whisper` (Apple, MIT), `faster-whisper` (SYSTRAN, MIT), `mlx-audio` (Prince Canuma, MIT), `parakeet-mlx`, and `sherpa-onnx` (k2-fsa, Apache 2.0), which also supplies the converted SenseVoice, Parakeet and speaker models.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: local-audio-transcription* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

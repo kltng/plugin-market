@@ -1,7 +1,7 @@
 ---
 name: crossref-search
 description: Search Crossref's 188M+ DOI records (journal articles, books, book chapters, conference papers) through its free public REST API, no API key. Use this skill whenever the user wants to find scholarly articles or chapters by topic, author, or journal; look up or verify a DOI; turn a free-text reference into a DOI; format a citation (Chicago, APA, MLA, BibTeX, RIS); list a work's references or its citation count; browse a journal by ISSN; or find JSTOR links (3.3M JSTOR DOIs with prefix 10.2307). Also use it to check which agency registered a DOI (Crossref, DataCite, CNKI, ISTIC, Airiti).
-version: 1.0.1
+version: 1.0.2
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -161,8 +161,10 @@ Each summary has `doi`, `type`, `title` (with subtitle), `alternate_titles`, `au
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[crossref-search] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The records come from the Crossref REST API (https://api.crossref.org). Crossref is a not-for-profit membership organization, and the metadata is deposited by its member publishers. Crossref asks for no fixed citation. It says almost none of the metadata is under copyright and it can be used for any purpose; abstracts are the exception and may belong to the publisher or author. Say "metadata from Crossref" in your methods or notes, and cite each work by its DOI. Crossref also asks scripts to identify themselves with a contact email (the "polite pool"); set `CROSSREF_MAILTO` for this.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: crossref-search* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

@@ -141,11 +141,46 @@ gh issue create --repo kltng/humanities-skills --label bug --title "[skill-name]
 
 ## How to Cite
 
-If these skills helped work you publish, please cite this repository. Please also cite the data source each skill uses (CBDB, CHGIS, the library catalog, etc.).
+If these skills helped work you publish, please cite this repository. Please also credit the source each skill uses, in the way that source asks. The **Credit the source** paragraph at the end of each `SKILL.md` gives the wording, and the Acknowledgements below list the sources.
 
 > Tang, Kwok-leong. *humanities-skills: Claude Code skills for East Asian and humanities research*. GitHub, 2026. https://github.com/kltng/humanities-skills
 
 To cite one skill, add its name and version, e.g. *humanities-skills: cbdb-local* (version 1.0.1). GitHub's "Cite this repository" button (from `CITATION.cff`) gives APA and BibTeX formats.
+
+## Acknowledgements
+
+These skills are thin wrappers. The real work is the data, services and software below, made and kept running by other people. Thank you to all of them. Each skill's `SKILL.md` ends with a **Credit the source** paragraph that gives the provider's own citation wording and licence where the provider publishes one.
+
+| Skill | Source and makers | Licence or terms |
+|-------|-------------------|------------------|
+| cbdb-api, cbdb-local | China Biographical Database (CBDB): Harvard University, Academia Sinica, Peking University | [CBDB Data Licensing Terms](https://cbdb.hsites.harvard.edu/cbdb-data-licensing-terms) (CC BY-NC-SA 4.0 for the standalone release) |
+| chgis-tgaz, tgaz-sqlite | China Historical GIS (CHGIS) and its Temporal Gazetteer: Fairbank Center for Chinese Studies, Harvard University, and Center for Historical Geographical Studies, Fudan University | Free for academic research; no commercial use, resale or redistribution |
+| jbdb-api | Japan Biographical Database (JBDB) | None published |
+| cjk-calendar | Time Authority Database, Dharma Drum Institute of Liberal Arts (DILA) | CC BY-SA 2.5 Taiwan |
+| cbeta-api | CBETA (Chinese Buddhist Electronic Text Association); CBETA API and Authority Database by DILA | CC BY-NC-SA 4.0 unless a text says otherwise |
+| wikidata-search | Wikidata (Wikimedia Foundation and volunteer editors); Wikidata Embedding Project (Wikimedia Deutschland, Jina AI, DataStax) | CC0 |
+| arxiv-search | arXiv. *Thank you to arXiv for use of its open access interoperability.* | Metadata CC0; papers have their own licences |
+| crossref-search | Crossref and its member publishers | Metadata free to use; abstracts may be under copyright |
+| openaire-search | OpenAIRE Graph | CC-BY |
+| cinii-research | CiNii Research and CiNii Books, National Institute of Informatics (NII); NII Union Catalogue Database (NACSIS-CAT) | Web API for academic or non-profit use (NII Web API regulations); CiNii Books records CC BY 4.0; Research records follow each source database |
+| europeana-collections | Europeana Foundation and the museums, libraries and archives that supply the records | Metadata CC0; media have their own rights statements |
+| harvard-library-catalog | Harvard Library (LibraryCloud) | Metadata CC0 |
+| hathitrust-catalog | HathiTrust | Metadata CC0 where HathiTrust owns it; volumes have their own rights |
+| loc-catalog | Library of Congress (loc.gov API, LC Labs) | Rights differ by item |
+| nlb-singapore | National Library Board, Singapore | Singapore Open Data Licence |
+| ndl-search | National Diet Library, Japan (NDL Search API) and its partner data providers | NDL-made bibliographic data free for any use (CC BY-compatible); partner data follow each provider's terms; images follow each item's terms |
+| umich-, princeton-, yale-, pitt-library-catalog, alma-sru-catalogs | The libraries themselves (University of Michigan, Princeton, Yale, Pittsburgh, and the others listed in alma-sru-catalogs); Yale LUX; Alma SRU by Ex Libris (Clarivate) | Differs by library (Princeton: CC0) |
+| mit-timdex | MIT Libraries (TIMDEX) | MIT Libraries open metadata policy (staff-made metadata CC0) |
+| northwestern-digital-collections | Northwestern University Libraries | Rights differ by item |
+| taiwan-ldt-authorities | LDT@Library: National Central Library and National Taiwan University Library | No open licence stated |
+| zotero-local | Zotero, Corporation for Digital Scholarship | AGPL-3.0 |
+| historical-timeline | TimelineJS3, Northwestern University Knight Lab | MPL-2.0 |
+| historical-map | Leaflet (Volodymyr Agafonkin and contributors); OpenStreetMap contributors; aourednik/historical-basemaps; Academia Sinica CCTS; MapWarper (Tim Waters); Stadia Maps, Stamen Design, CARTO; pointhi/leaflet-color-markers | BSD 2-Clause; ODbL; GPL-3.0; others differ by layer |
+| tei-validator | TEI Consortium (TEI P5 Guidelines and schema); libxml2 (`xmllint`) | CC BY 3.0 and BSD 2-Clause (TEI) |
+| local-ocr | Datalab: Chandra, Surya and Indra OCR models; `mlx-vlm` (Prince Canuma) | Code Apache 2.0; weights under Datalab's modified OpenRAIL-M |
+| local-audio-transcription | Whisper (OpenAI); Qwen3-ASR (Alibaba Qwen); SenseVoice (FunAudioLLM); Parakeet (NVIDIA); pyannote and 3D-Speaker (speaker labels); mlx-whisper, faster-whisper, mlx-audio, parakeet-mlx, sherpa-onnx | MIT; Apache 2.0; FunASR model licence; CC-BY-4.0 |
+
+If you run one of these services and the credit is wrong or incomplete, please open an issue.
 
 ## Structure
 

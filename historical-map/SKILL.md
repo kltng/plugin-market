@@ -1,7 +1,7 @@
 ---
 name: historical-map
 description: Generate interactive historical maps as standalone HTML files using Leaflet.js. Supports markers with popups, GeoJSON boundary overlays, historical tile layers (Academia Sinica, MapWarper), image overlays, WMS layers, and layer controls. Use when the user asks to create, build, or visualize a map of historical places, routes, boundaries, or events.
-version: 1.0.2
+version: 1.0.3
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -256,8 +256,18 @@ style = {
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[historical-map] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** A map made with this skill shows other people's work. Keep the credit line in the corner of the map visible, and repeat the credits in a caption if you publish a screenshot (the corner line is often cut off).
+
+- **Leaflet** (https://leafletjs.com) draws the map. By Volodymyr Agafonkin and contributors, BSD 2-Clause licence.
+- **OpenStreetMap** (default basemap). The credit "© OpenStreetMap contributors" with a link to https://www.openstreetmap.org/copyright is required. The data is under the Open Database License (ODbL).
+- **Stadia Maps / Stamen** and **CARTO** basemaps need their own credits ("© Stadia Maps © Stamen Design © OpenMapTiles © OpenStreetMap contributors"; "© OpenStreetMap contributors © CARTO"). The builder adds them.
+- **Historical boundaries** come from [aourednik/historical-basemaps](https://github.com/aourednik/historical-basemaps), GPL-3.0. Name the project when you use a boundary layer. The borders are approximate; say so.
+- **Academia Sinica CCTS** (Chinese Civilization in Time and Space, https://gis.sinica.edu.tw/ccts/) serves the historical atlas layers. The service publishes no terms of use; credit "Academia Sinica, CCTS" and keep to academic use.
+- **MapWarper** (https://mapwarper.net, run by Tim Waters) serves georeferenced maps. The rights in each scanned map stay with the library or archive it came from, so credit that source as well as MapWarper.
+- Marker icons: [pointhi/leaflet-color-markers](https://github.com/pointhi/leaflet-color-markers), BSD 2-Clause.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: historical-map* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

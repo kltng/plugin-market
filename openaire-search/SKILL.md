@@ -1,7 +1,7 @@
 ---
 name: openaire-search
 description: Search the OpenAIRE Graph, Europe's open scholarly knowledge graph, through its free public API (no key needed). It merges Crossref, DataCite, ORCID, arXiv, Zenodo, and thousands of institutional repositories into one index of publications, theses, datasets, software, projects, organizations, and repositories. Use this skill whenever the user wants doctoral theses or repository copies (HKU Scholars Hub, Oxford ORA, Ghent, ...), open-access versions of an article, datasets or Zenodo deposits on a topic, outputs of one repository or funded project, or a check of which repositories hold a DOI. Use it alongside crossref-search for literature searches.
-version: 1.0.1
+version: 1.0.2
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -143,8 +143,14 @@ Friendly filter names: `title`, `description`, `author`, `author_id` (ORCID), `t
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[openaire-search] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses. OpenAIRE Graph data is under CC-BY and must credit OpenAIRE as the source.
+**Credit the source.** The data comes from the OpenAIRE Graph (https://graph.openaire.eu), run by OpenAIRE. The graph is under CC-BY, so credit is required: "If you are using data from the OpenAIRE Graph, please find the appropriate way to acknowledge this" ([licence page](https://graph.openaire.eu/docs/license/)). For research use, OpenAIRE asks for a citation of the dataset:
+
+> Manghi P. et al. (2022), "OpenAIRE Research Graph Dataset", Dataset, Zenodo, doi:10.5281/zenodo.3516917
+
+Take the full author list and the current version from the Zenodo page. Each record also names the repository or publisher it was collected from; credit that source when you use one record closely.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: openaire-search* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

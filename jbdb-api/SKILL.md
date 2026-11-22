@@ -1,7 +1,7 @@
 ---
 name: jbdb-api
 description: Query the Japan Biographical Database (JBDB) API to retrieve biographical data about historical Japanese figures. Use this skill when searching for information about Japanese historical figures, samurai, monks, artists, poets, or other individuals. Applicable for queries about biographical details, kinship relations, non-kinship associations, events, personal history, occupations, or when users mention specific Japanese names or JBDB person IDs.
-version: 1.0.2
+version: 1.0.3
 license: MIT
 creator: AI
 author: Kwok-leong Tang
@@ -149,8 +149,10 @@ The API uses numeric codes that map to descriptive values. Use these endpoints t
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[jbdb-api] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The data comes from the Japan Biographical Database (JBDB), https://app.jbdb.jp. Its home page shows the National Institute of Japanese Literature (NIJL) and the Institute of Comparative Culture, Sophia University, as the institutions behind it. JBDB publishes no citation format and no data licence (checked 2026-11-14). Cite it by name, with the URL, the person ID and the date you used it, and ask the project before you republish its data in bulk.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: jbdb-api* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

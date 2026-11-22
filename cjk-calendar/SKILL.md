@@ -1,7 +1,7 @@
 ---
 name: cjk-calendar
 description: Convert between Chinese, Japanese, Korean, and Vietnamese lunisolar calendar dates and Gregorian/Julian dates. Use when the user needs to look up historical East Asian dates, convert era names (年號) like 康熙, 天保, 崇禎 to Western dates, compute sexagenary cycle (干支) day/month/year, or work with Julian Day Numbers. Supports ~220 BCE to 1945 CE with 1,637 eras and 131,808 lunar month records. Runs entirely locally with a SQLite database.
-version: 1.0.3
+version: 1.0.4
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -227,8 +227,10 @@ When working in `ming-qing-research-suite`, its `sino-authorities` MCP server re
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[cjk-calendar] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The calendar tables come from the Time Authority Database of the Dharma Drum Institute of Liberal Arts (DILA, 法鼓文理學院; formerly Dharma Drum Buddhist College), https://authority.dila.edu.tw/time/. DILA's own credit line is "The DDBC Time Authority Database from Dharma Drum Buddhist College (法鼓佛教學院)". The data is under the [Creative Commons Attribution-Share Alike 2.5 Taiwan licence](http://creativecommons.org/licenses/by-sa/2.5/tw/): credit DILA, and share any table you derive from it under the same licence. The DILA authority databases are sponsored by the Hao-Ran Foundation (財團法人浩然基金會).
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: cjk-calendar* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

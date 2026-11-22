@@ -1,8 +1,9 @@
 cff-version: 1.2.0
 message: >-
   If these skills helped work you publish, please cite this repository as
-  below. Please also cite the data source each skill uses (for example CBDB,
-  CHGIS, or the library catalog you searched).
+  below. Please also credit the source each skill uses (for example CBDB,
+  CHGIS, or the library catalog you searched), in the way that source asks.
+  Each SKILL.md ends with a "Credit the source" paragraph with the wording.
 title: "humanities-skills: Claude Code skills for East Asian and humanities research"
 type: software
 license: MIT

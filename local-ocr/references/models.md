@@ -1,8 +1,11 @@
 # The three models
 
 All three are from Datalab (https://www.datalab.to). The code is open source. The weights use a modified
-OpenRAIL-M licence: free for research, personal use and companies under US$20M in funding or revenue, and
-not for use that competes with Datalab's API. When you share output, credit Datalab and link the licence.
+OpenRAIL-M licence: free for research and personal use, and for companies under a limit of yearly revenue
+or funding that differs by model (US$2M for Chandra, US$5M for Surya, US$20M for Indra). It is not for use
+that competes with Datalab's products. When you share output, credit Datalab, link the model and the
+licence, and say what you changed. The licence says its terms also carry over to the output. See
+"Feedback and Citation" in `SKILL.md` for the links and the citation.
 
 ## Hardware and downloads
 

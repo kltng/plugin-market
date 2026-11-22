@@ -1,7 +1,7 @@
 ---
 name: harvard-library-catalog
 description: Search Harvard Library's 13M+ bibliographic records via LibraryCloud and retrieve MARC/MODS data via PRESTO. Use this skill whenever the user wants to look up books, manuscripts, finding aids, or other items in Harvard's library catalog, verify bibliographic information (title, author, ISBN, publication date), find digital collections, or retrieve detailed catalog records. Also triggers when a user extracts a book title from a document and wants to find its full bibliographic metadata.
-version: 1.0.4
+version: 1.0.5
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -241,8 +241,10 @@ for r in results[:5]:
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[harvard-library-catalog] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The records come from Harvard Library's LibraryCloud API, run by Harvard Library Technology Services. Harvard Library releases its metadata under CC0 1.0 ([open metadata policy](https://library.harvard.edu/open-metadata)). Its community norms ask that Harvard Library, OCLC and the Library of Congress be given attribution as a source of the metadata where this is technically possible. So say "catalog data from Harvard Library (LibraryCloud)" when you publish lists or datasets built from it. Digitized items are not covered by CC0; follow the rights statement of each item.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: harvard-library-catalog* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

@@ -1,7 +1,7 @@
 ---
 name: human-eval-review
 description: Generate a single self-contained HTML file for human-in-the-loop evaluation of model output. The reviewer opens it in a browser, makes per-item judgments (pick the matching candidate(s), choose one, rate on a scale, yes/no, or free-text correction), and exports their decisions as JSON. Use when you have analysis output — candidate matches, rankings, classifications, translations, extractions — that a human needs to review, confirm, score, or correct.
-version: 1.0.2
+version: 1.0.3
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -212,7 +212,9 @@ type-specific answer. Use it to build gold labels, compute agreement, or feed th
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[human-eval-review] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** This skill uses no outside data, service or library; the review page is plain HTML and JavaScript written for it. When you publish results, credit the people who did the reviewing, and the source of the data they reviewed.
+
+**Cite.** If this skill helped work that is published, please cite it:
 
 > Tang, Kwok-leong. *humanities-skills: human-eval-review* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 

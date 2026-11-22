@@ -10,7 +10,7 @@ description: >-
   hOCR. Ends with a run report and a field report that can be posted as a GitHub issue. Use when the user
   wants to OCR, transcribe or "make searchable" a PDF, scans or a book locally, asks which OCR model their
   machine can handle, mentions Chandra, Surya, Indra or Datalab, or wants ALTO/PAGE XML from scans.
-version: 1.1.0
+version: 1.1.1
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -260,7 +260,8 @@ everything first and then hands over a script to run after disconnecting.
 - Keep jobs out of cloud-synced folders (Dropbox, iCloud). The page images are large and change often.
 - Chandra and Surya each need most of the machine's memory. Do not run two jobs at once on one machine.
 - Licence: the model weights use Datalab's modified OpenRAIL-M licence (free for research, personal use,
-  and small companies). When you share output, credit Datalab. The 8-bit MLX Chandra is a community
+  and small companies; the company limit differs by model). When you share output, credit Datalab and
+  link the licence (see "Credit the source" at the end). The 8-bit MLX Chandra is a community
   conversion (`jwindle47/chandra-ocr-2-8bit-mlx`). In our test it read as well as the full model.
 
 ## Example Code
@@ -308,8 +309,15 @@ uv run SCRIPTS/run_indra.py D:/ocr-jobs/letters            # about 0.5 s per pag
 
 Field reports from finished jobs (step 8) are welcome too. Use the title `[local-ocr] field report: ...`.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the models it uses (Datalab's Chandra, Surya or Indra):
+**Credit the source.** The reading is done by models from [Datalab](https://www.datalab.to) (Vikas Paruchuri and the Datalab team). Name the model and its version in anything you publish from the output.
+
+- **Licence.** The code is Apache 2.0. The weights use Datalab's modified OpenRAIL-M licence. Research and personal use are free. For companies the limit differs by model: US$2M in yearly revenue or funding for Chandra, US$5M for Surya, US$20M for Indra. Use that competes with Datalab's own products is not allowed.
+- **What the licence asks when you share output.** Credit Datalab, link the model, link or include the licence, and say what you changed. The licence also says its terms carry over to the output and to work derived from it. If you plan to publish a large OCR corpus, read the licence text first ([Chandra](https://github.com/datalab-to/chandra/blob/master/MODEL_LICENSE), [Surya](https://github.com/datalab-to/surya/blob/master/MODEL_LICENSE), [Indra](https://huggingface.co/datalab-to/indra-ocr/blob/main/LICENSE)).
+- **Citation.** Surya asks for: Vikas Paruchuri and Datalab Team, *Surya: A lightweight document OCR and analysis toolkit*, 2025, https://github.com/datalab-to/surya. Chandra and Indra give no citation; cite the repository (https://github.com/datalab-to/chandra, https://github.com/datalab-to/indra) and name Datalab.
+- **Other work used.** The 8-bit MLX Chandra is a conversion by Hugging Face user `jwindle47` under the same licence. On Apple Silicon the models run on `mlx-vlm` by Prince Canuma (MIT).
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: local-ocr* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

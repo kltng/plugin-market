@@ -38,6 +38,8 @@ class CBETAAPI:
     AUTHORITY_URL = "https://authority.dila.edu.tw/webwidget/getAuthorityData.php"
     WDQS_URL = "https://query.wikidata.org/sparql"
     DEFAULT_USER_AGENT = "CBETAAPISkill/1.0 (https://github.com/kltng/humanities-skills)"
+    # The CBETA API asks callers to send a Referer header so that use can be counted.
+    REFERER = "https://github.com/kltng/humanities-skills"
     MAX_QUERY_CHARS = 40  # the CBETA API rejects longer q values
 
     def __init__(self, min_request_interval: float = 1.0, max_retries: int = 3,
@@ -79,6 +81,8 @@ class CBETAAPI:
             req = urllib.request.Request(url)
             req.add_header("Accept", accept)
             req.add_header("User-Agent", self._user_agent)
+            if url.startswith(self.BASE_URL):
+                req.add_header("Referer", self.REFERER)
             try:
                 with urllib.request.urlopen(req, timeout=timeout, context=self._ssl) as resp:
                     return resp.read().decode("utf-8")

@@ -1,7 +1,7 @@
 ---
 name: cbdb-local
 description: Query the China Biographical Database (CBDB) locally via SQLite for biographical data on 656K+ historical Chinese figures from the 7th century BCE through the 19th century CE. Use when searching for Chinese historical figures, scholars, officials, or literary figures — their biographical details, family/kinship networks, official postings, social associations, examination records, or addresses. Runs entirely locally after initial database download (~556 MB). Faster and more flexible than the API version.
-version: 1.0.3
+version: 1.0.4
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -397,8 +397,14 @@ everything else: graphs, exports, and raw SQL.
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[cbdb-local] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The data comes from the China Biographical Database (CBDB), a project of Harvard University, Academia Sinica and Peking University. CBDB asks for this citation (change the date to the day you used the data):
+
+> Harvard University, Academia Sinica, and Peking University, China Biographical Database (CBDB) (November 1, 2026), https://cbdb.hsites.harvard.edu/.
+
+Use of the data follows the [CBDB Data Licensing Terms](https://cbdb.hsites.harvard.edu/cbdb-data-licensing-terms) (in force since 2026-08-20). Data inside the current standalone release is under CC BY-NC-SA 4.0: no commercial use, credit CBDB, and share any derived data under the same licence. Newer data has stricter terms: credit CBDB and name the release, no commercial use, no sharing of changed data, and no public website or service built on it. The SQLite file is the standalone release, so it falls under CC BY-NC-SA 4.0; `setup` records the release version; name it in your citation. Read the terms before you republish CBDB data. BibTeX and the citation for the user's guide are at https://cbdb.hsites.harvard.edu/how-cite-cbdb.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: cbdb-local* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

@@ -42,6 +42,7 @@ cd <skill> && python3 -m unittest discover -s tests
 3. Add `references/api_reference.md` with endpoint details, parameters, and examples
 4. Register in `.claude-plugin/marketplace.json` under `plugins`
 5. End `SKILL.md` with the standard **Feedback and Citation** section (copy it from any existing skill and change the skill name)
+6. In that section, write the **Credit the source** paragraph: who makes the data, service, model or library; the citation wording they ask for (quote it from their own page, do not make one up); and the licence or terms. If they publish none, say so with the date you checked. Add a row to the Acknowledgements table in `README.md`
 
 ### SKILL.md Structure
 

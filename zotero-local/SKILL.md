@@ -1,7 +1,7 @@
 ---
 name: zotero-local
 description: Interact with a local Zotero 8 desktop application through its HTTP API at localhost:23119. Use this skill whenever the user wants to search, read, or export items in their Zotero library, add new items (with tags and notes), import citations (BibTeX, RIS, etc.) or PDFs, list collections and tags, or retrieve full-text content from Zotero. With the optional Debug Bridge add-on it can also attach files to existing items and create or delete collections. It cannot edit or delete existing items. Triggers on mentions of Zotero, citation management, reference libraries, bibliographic databases, or local library management. Also use when chaining with other catalog skills (Harvard, LOC, HathiTrust, etc.) to save found records into the user's Zotero library.
-version: 1.0.3
+version: 1.0.4
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -359,8 +359,10 @@ library. Keep the token secret.
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[zotero-local] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** Zotero is free software from the Corporation for Digital Scholarship, a non-profit organization (https://www.zotero.org; AGPL-3.0). It was first made at the Roy Rosenzweig Center for History and New Media, George Mason University. Zotero asks for no citation; name it in your methods if it shaped the work (for example "references were managed with Zotero"). The optional Debug Bridge add-on is by Emiliano Heyns, the author of Better BibTeX.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: zotero-local* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

@@ -1,7 +1,7 @@
 ---
 name: wikidata-search
 description: Search for items and properties on Wikidata and retrieve entity details, claims, and external identifiers. Supports both keyword search (Wikidata Action API) and semantic/hybrid search (Wikidata Vector Database), plus direct entity retrieval (Special:EntityData) and structured querying (WDQS SPARQL).
-version: 1.1.2
+version: 1.1.3
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -148,8 +148,10 @@ data = wd.get_entitydata("Q42", flavor="simple")
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[wikidata-search] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The data comes from Wikidata, run by the Wikimedia Foundation and edited by volunteers. Wikidata's structured data is CC0, so credit is not a legal duty, but Wikidata asks for it: "we would greatly appreciate it if, in your project, you mention Wikidata as the origin of your data" (for example "Data from Wikidata"; see [Wikidata:Data access](https://www.wikidata.org/wiki/Wikidata:Data_access)). Give the QID and the date you looked it up, because items change. The vector search comes from the [Wikidata Embedding Project](https://www.wikidata.org/wiki/Wikidata:Embedding_Project), led by Wikimedia Deutschland, with the embedding model from Jina AI and the vector database from DataStax.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: wikidata-search* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

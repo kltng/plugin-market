@@ -1,7 +1,7 @@
 ---
 name: arxiv-search
 description: Search arXiv for preprints and scholarly articles across physics, mathematics, computer science, quantitative biology, quantitative finance, statistics, electrical engineering, systems science, and economics. Supports field-specific queries (title, author, abstract, category), boolean logic, date filtering, and bulk retrieval with pagination.
-version: 1.0.2
+version: 1.0.3
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -183,8 +183,14 @@ Full list: https://arxiv.org/category_taxonomy
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[arxiv-search] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The data comes from arXiv, through the arXiv API. arXiv asks every project that uses the API to show this sentence:
+
+> Thank you to arXiv for use of its open access interoperability.
+
+Put it in any paper, page or tool built on these results. arXiv's descriptive metadata (titles, authors, abstracts, categories) is CC0. The papers themselves are not: each has its own licence, shown on its abstract page. Terms of use: https://info.arxiv.org/help/api/tou.html.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: arxiv-search* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

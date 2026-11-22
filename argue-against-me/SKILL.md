@@ -1,7 +1,7 @@
 ---
 name: argue-against-me
 description: Structured academic debate — Claude adopts an opposing position (from named historiographical schools or disciplinary counter-positions) and challenges your thesis through formal rounds with adjustable intensity. Produces a scorecard, revised thesis, and bibliography gap analysis. Use when stress-testing arguments, preparing for peer review, or strengthening a thesis before publication.
-version: 1.0.2
+version: 1.0.3
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -171,7 +171,9 @@ Claude would:
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[argue-against-me] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** This skill uses no outside data or service. The debate may name scholars, schools and works from the model's memory. Find and read those works yourself, and cite the works, not the debate.
+
+**Cite.** If this skill helped work that is published, please cite it:
 
 > Tang, Kwok-leong. *humanities-skills: argue-against-me* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 

@@ -1,7 +1,7 @@
 ---
 name: northwestern-digital-collections
 description: Search Northwestern University Libraries' Digital Collections (digitized photographs, art, architecture slides, manuscripts, maps, posters, audio, and video) through its official public API or its official hosted MCP server, with IIIF manifests for every item. Use this skill whenever the user wants digitized images or primary sources from Northwestern, Asian art and architecture photographs (e.g. the Rob Linrothe collection of Chinese, Tibetan, and Indian monuments), African studies materials, or IIIF images for teaching or research.
-version: 1.0.1
+version: 1.0.2
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -122,8 +122,10 @@ University of Minnesota's UMedia has a `search.json` endpoint, but its `robots.t
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[northwestern-digital-collections] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The items come from Northwestern University Libraries' Digital Collections, through the NUL Digital Collections API. The Libraries publish no general terms or credit line for the API (checked 2026-11-14). Credit each item as "Northwestern University Libraries", with the collection name, the item title and the item URL. Each item has its own rights statement in `rights`; follow it, and ask the Libraries when it is unclear.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: northwestern-digital-collections* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

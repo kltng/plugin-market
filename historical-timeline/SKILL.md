@@ -1,7 +1,7 @@
 ---
 name: historical-timeline
 description: Generate interactive historical timelines as standalone HTML files using TimelineJS3. Supports BCE/CE dates, eras, media, groups, and rich text. Use when the user asks to create, build, or visualize a timeline of historical events, periods, dynasties, or biographical milestones.
-version: 1.0.1
+version: 1.0.2
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -225,8 +225,10 @@ TimelineJS3 auto-detects media type from URL:
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[historical-timeline] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The timelines are drawn by [TimelineJS3](https://timeline.knightlab.com/), free software from the Northwestern University Knight Lab (Mozilla Public License 2.0). Knight Lab asks for no citation; a line such as "Timeline made with TimelineJS (Northwestern University Knight Lab)" is the usual credit. Credit your own sources inside the timeline too: every image or other media item has `credit` and `caption` fields for the holder and the rights.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: historical-timeline* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

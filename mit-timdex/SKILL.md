@@ -1,7 +1,7 @@
 ---
 name: mit-timdex
 description: Search MIT Libraries through TIMDEX, MIT's official public GraphQL discovery API (no API key) — the MIT library catalog, DSpace@MIT theses and papers, MIT ArchivesSpace archival collections, MIT digital collections (images), GIS data, research databases, and LibGuides in one index. Use this skill whenever the user wants to find books or e-books at MIT, MIT theses or working papers, MIT archives, or MIT digital images; search by title, author, subject, or identifier; filter by source, language, or format; or run semantic (vector) search over MIT records.
-version: 1.0.3
+version: 1.0.4
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -134,8 +134,10 @@ Each summary has `id`, `title`, `alternate_titles`, `source`, `content_type`, `f
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[mit-timdex] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The records come from TIMDEX, the discovery index built and run by MIT Libraries. Under the [MIT Libraries open metadata policy](https://libraries.mit.edu/about/policies/open-metadata-policy), metadata made by MIT Libraries staff is CC0 1.0, and "Metadata discovered through TIMDEX should be afforded the same rights as those applied to the originating metadata records and systems." MIT asks that you "give attribution to MIT Libraries, the OCLC Online Computer Library Center, Inc., and any other original metadata sources, as appropriate". So name MIT Libraries and the source system shown in `source` (for example DSpace@MIT or MIT ArchivesSpace). Theses, images and archival material have their own rights.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: mit-timdex* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

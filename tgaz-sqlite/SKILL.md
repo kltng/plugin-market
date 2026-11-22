@@ -11,7 +11,7 @@ description: >
   or any spatial/temporal query about Chinese historical geography. This skill
   is relevant even for casual questions like "tell me about ancient Chang'an"
   or "Tang dynasty cities near the Yellow River".
-version: 1.1.1
+version: 1.1.2
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -310,8 +310,14 @@ When answering user questions about historical places:
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[tgaz-sqlite] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The data comes from the China Historical GIS (CHGIS), a project of the Fairbank Center for Chinese Studies at Harvard University and the Center for Historical Geographical Studies at Fudan University. CHGIS asks for this citation:
+
+> CHGIS, Version: 6. (c) Fairbank Center for Chinese Studies of Harvard University and the Center for Historical Geographical Studies at Fudan University, 2016.
+
+The CHGIS V6 page (https://chgis.fas.harvard.edu/data/chgis/v6/) gives the terms: "free for academic research, no commercial use, resale, or redistribution permitted." The Temporal Gazetteer (TGAZ) software was written by Merrick Lex Berman and William L. Hays. The SQLite file was converted from the TGAZ MySQL dump in [fccs-dci/containerized_tgaz](https://github.com/fccs-dci/containerized_tgaz). A small part of the records comes from other projects (`data_src` = TBRC or HGR); name that source too when you use those records.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: tgaz-sqlite* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

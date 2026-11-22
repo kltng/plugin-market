@@ -1,7 +1,7 @@
 ---
 name: cbeta-api
 description: Search and read the CBETA Chinese Buddhist canon (大正藏, 卍續藏, 嘉興藏 and 20+ other collections) and look up Buddhist monks, authors, translators, places and dates in the DILA authority database (法鼓文理學院 規範資料庫). Use when the user asks about Buddhist texts or sutras, wants to find where a phrase or quotation occurs in the canon, resolve a CBETA/Taishō citation (e.g. "T08, no. 235, p. 748c17"), list the works of a monk or translator, identify a Buddhist person (Chinese, Japanese or Korean) and get a DILA person ID (A000759), or link a Buddhist name to Wikidata (P1187). Also for checking variant characters (錬/鍊) that make a name search fail.
-version: 1.0.0
+version: 1.0.1
 license: MIT
 creator: AI
 author: Kwok-leong Tang
@@ -141,8 +141,10 @@ python3 scripts/cbeta_api.py search 元亨釋書
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[cbeta-api] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The texts come from CBETA, the Chinese Buddhist Electronic Text Association (財團法人佛教電子佛典基金會), https://www.cbeta.org. CBETA Online and this API are built and kept running by the Dharma Drum Institute of Liberal Arts (DILA, 法鼓文理學院). Unless a text says otherwise, CBETA releases its database under CC BY-NC-SA 4.0 International ([版權宣告](https://www.cbeta.org/copyright)): non-profit use only, credit CBETA, and share derived work under the same licence. A copy you pass on must keep CBETA's notice and the version of the data. Some modern works (for example those of 印順, 呂澂, 太虛 and 演培) are not under this licence; check the notice of the work. Cite passages with the CBETA line reference, for example `CBETA, T08, no. 235, p. 748c17`, and give the CBETA version or the date you used it. The API asks callers to send a `Referer` header so that use can be counted; the client does this. The person, place and time look-ups come from the DILA Authority Database (https://authority.dila.edu.tw/), sponsored by the Hao-Ran Foundation; credit it by name with the authority ID. Its time data is under CC BY-SA 2.5 Taiwan.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: cbeta-api* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

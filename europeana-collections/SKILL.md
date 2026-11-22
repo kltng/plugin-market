@@ -1,7 +1,7 @@
 ---
 name: europeana-collections
 description: Search Europeana's 50M+ cultural heritage items from 4,000+ European museums, galleries, libraries, and archives. Use this skill whenever the user wants to find European art, manuscripts, photographs, maps, 3D objects, audio, or video from institutions like the Rijksmuseum, British Library, Louvre, or Gallica. Also triggers when searching for open-access European cultural heritage, IIIF resources, or cross-referencing European collections with other library catalogs.
-version: 1.0.3
+version: 1.0.4
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -184,8 +184,10 @@ for r in results:
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[europeana-collections] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The records come from Europeana, run by the Europeana Foundation. They are supplied by thousands of museums, libraries and archives, often through national or thematic aggregators. Europeana's metadata is CC0 1.0. Its [usage guidelines for metadata](https://www.europeana.eu/en/rights/usage-guidelines-for-metadata) ask you to credit the institution that gave the record (`dataProvider`), any aggregator (`provider`), and Europeana. The images, sound and video are not covered by CC0: each item has its own rights statement in `rights`, and you must follow it and credit the holding institution.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: europeana-collections* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.

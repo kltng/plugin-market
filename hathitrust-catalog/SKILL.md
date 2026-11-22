@@ -1,7 +1,7 @@
 ---
 name: hathitrust-catalog
 description: Look up bibliographic records and digitized volumes in HathiTrust's 17M+ volume collection by ISBN, OCLC, LCCN, ISSN, or HathiTrust ID. Use this skill whenever the user wants to check if a book has been digitized, find which libraries hold a copy, get MARC metadata for a known identifier, or link a bibliographic reference to its HathiTrust digital version. Also triggers when cross-referencing identifiers from other library catalogs (Harvard, Library of Congress) against HathiTrust holdings.
-version: 1.0.3
+version: 1.0.4
 license: MIT
 author: Kwok-leong Tang
 contributors:
@@ -178,8 +178,10 @@ if record and ht.has_full_view(record):
 3. File it: `gh issue create --repo kltng/humanities-skills --label bug --title "[hathitrust-catalog] <short summary>" --body "<details>"`. Without `gh`, give the user this link: https://github.com/kltng/humanities-skills/issues/new?template=skill-problem.yml
 4. Include the skill name and version, what you ran, the error text, what you expected, and the environment (OS, Python version). Leave out API keys, personal data, private file paths, and unpublished research.
 
-**Cite.** If this skill helped work that is published, please cite it, together with the data source it uses:
+**Credit the source.** The records come from HathiTrust (https://www.hathitrust.org), a library partnership hosted at the University of Michigan. Its [metadata sharing and use policy](https://www.hathitrust.org/the-collection/terms-conditions/metadata-sharing-and-use-policy/) shares the bibliographic metadata it owns under CC0 and asks for attribution as a courtesy when this is possible. Say "data from HathiTrust" and give the record or volume URL. The Bibliographic API is meant for a small number of items at a time; for bulk work HathiTrust points to its Hathifiles and OAI feed. The scanned volumes have their own rights (`rightsCode`), and many also credit the library that digitized them; keep that credit when you quote or reproduce pages.
+
+**Cite.** If this skill helped work that is published, please cite it, together with the source credited above:
 
 > Tang, Kwok-leong. *humanities-skills: hathitrust-catalog* (version <version at the top of this file>). GitHub, <year>. https://github.com/kltng/humanities-skills
 
-When you help a user write up results that relied on this skill, remind them once about this citation.
+When you help a user write up results that relied on this skill, remind them once about this citation and the credit above.
