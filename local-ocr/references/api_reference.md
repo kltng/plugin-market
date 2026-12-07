@@ -24,7 +24,7 @@ jobs}`.
 
 ### prepare.py
 
-`uv run prepare.py SOURCE... --job JOB --model chandra|surya|indra [options]`
+`uv run prepare.py SOURCE... --job JOB --model chandra|surya|ndl|indra [options]`
 
 | Option | Meaning |
 |---|---|
@@ -39,18 +39,22 @@ jobs}`.
 Sources can be PDFs, images (png, jpg, tif, webp, bmp, jp2) or folders. A folder's PDFs become one
 document each. Its images, taken together, are one document.
 
-### run_chandra.py / run_surya.py / run_indra.py
+### run_chandra.py / run_surya.py / run_ndl.py / run_indra.py
 
 `uv run run_<model>.py JOB [--backend B] [--limit N] [--pages ID,ID] [--setup]`
 
 | Option | Meaning |
 |---|---|
-| `--backend` | chandra: `mlx`, `hf`; surya: `llamacpp`, `mlx`, `vllm`; indra: `cpu`. Default `auto`. |
+| `--backend` | chandra: `mlx`, `hf`; surya: `llamacpp`, `mlx`, `vllm`; ndl and indra: `cpu`. Default `auto`. |
 | `--limit N` | read the next N unread pages, then stop (smoke test) |
 | `--pages 12,40` | read **only** these pages, also if they were read before. Ids with or without leading zeros, and ranges (`12-15`) |
 | `--setup` | install, download and load the model, then stop |
 | `--read-blank` | (chandra) also read pages that look blank |
 | `--max-tokens` | (chandra) token limit per page (default 12,384) |
+
+`run_ndl.py` needs Python 3.11 or 3.12: run it as `uv run --python 3.12 run_ndl.py JOB`. It sends the pages
+to the `ndlocr-lite` command in batches of 20 and writes the rows after each batch, so a stopped run loses
+at most one batch.
 
 The runners are resumable. A row is written after each page, and a half-written last line is cut on the
 next start. Each run is logged in `job.json` → `runs` (model, backend, package versions, machine, start,
@@ -96,8 +100,8 @@ not be rendered).
 
 - `status`: `ok`, `loop` (Chandra hit the token limit), `slow` (Surya over 120 s), `skipped_blank`, `error`.
 - `bbox`: `[x0, y0, x1, y1]` in pixels of `pages/<id>.png` (the working copy; `width` and `height` are its size, `orig_width` and `orig_height` the size before shrinking). `export.py --coords original` scales all boxes to the original size; each ALTO and PAGE file says which one it uses.
-- `lines`: only Indra gives line boxes. For the other models, exports use the block box for each line.
-- `raw`: Chandra's full output. `tokens` and `finish_reason` are Chandra only. Indra adds `vertical`.
+- `lines`: Indra and NDLOCR-Lite give line boxes (NDLOCR-Lite also a confidence per line). For the other models, exports use the block box for each line.
+- `raw`: Chandra's full output. `tokens` and `finish_reason` are Chandra only. Indra and NDLOCR-Lite add `vertical`.
 - Labels are made the same across models: `Title`, `SectionHeader`, `Text`, `ListItem`, `Footnote`,
   `Caption`, `Table`, `Picture`, `Equation`, `PageHeader`, `PageFooter`, `Form`, `Code`, `Handwriting`,
   `TableOfContents`. Unknown labels pass through as the model wrote them.

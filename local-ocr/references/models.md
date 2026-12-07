@@ -1,6 +1,6 @@
-# The three models
+# The models
 
-All three are from Datalab (https://www.datalab.to). The code is open source. The weights use a modified
+Chandra, Surya and Indra are from Datalab (https://www.datalab.to). The code is open source. The weights use a modified
 OpenRAIL-M licence: free for research and personal use, and for companies under a limit of yearly revenue
 or funding that differs by model (US$2M for Chandra, US$5M for Surya, US$20M for Indra). It is not for use
 that competes with Datalab's products. When you share output, credit Datalab, link the model and the
@@ -56,6 +56,53 @@ What this means in practice:
 Machines: the Chandra and Surya MLX numbers come from an M4 Mac mini (16 GB) and an M1 Max (64 GB). Surya
 with llama.cpp and Indra ran on the M1 Max. The NVIDIA paths (`hf`, `vllm`) follow Datalab's own code but
 were not part of this test. Field reports from NVIDIA machines are especially welcome.
+
+## NDLOCR-Lite (added 2026-12-07)
+
+NDLOCR-Lite is from the National Diet Library of Japan (NDL Lab), https://github.com/ndl-lab/ndlocr-lite,
+under CC BY 4.0. It is the light version of NDLOCR: a layout model (DEIMv2 with a small DINOv3-distilled
+backbone) and a line reader (PARSeq), run with ONNX Runtime on the CPU. It was trained on the library's
+Japanese books and magazines.
+
+| | NDLOCR-Lite 2.0.0 |
+|---|---|
+| Download | about 160 MB of ONNX models, fetched from `lab.ndl.go.jp` on first use |
+| Runs on | any computer; no graphics card. The project tests Windows 11, macOS (Apple M4) and Ubuntu 22.04 |
+| Python | 3.11 or 3.12 (its pinned `onnxruntime` has no build for 3.14). Run with `uv run --python 3.12` |
+| Python package | `ndlocr-lite==2.0.0` |
+| Models are kept in | `~/Library/Caches/ndlocr-lite/models/v2` (macOS), `%LOCALAPPDATA%\ndlocr-lite\models\v2` (Windows), `~/.cache/ndlocr-lite/models/v2` (Linux) |
+
+### Test: five pages of a 1922 Japanese table (2026-12-07)
+
+The pages are book pp. 164–168 of 日本儒學年表 (斯文會, 1922; HathiTrust uc1.$b793865, a Google scan):
+movable type, vertical, inside a ruled table, at 200 dpi (1189 × 1800 pixels). The measure is the share of
+the 2,031 characters of event text that agree with a reading checked by hand. It is a rough measure, and it
+does not see whether an event sits in the right row of the table.
+
+| Model (how it ran) | Event text right | Speed (one page) | What went wrong |
+|---|---|---|---|
+| Chandra OCR 2, 8-bit MLX (M4 Mac mini, 16 GB) | about 98% | 57–127 s | one emperor's name one row too early |
+| Surya 2.5, llama.cpp (M1 Max) | about 96% | 10–27 s | left out the last column of one page with no sign; put two years' events one row too late |
+| NDLOCR-Lite 2.0.0, CPU (M1 Max) | about 91% | 1–2 s | modern forms for old ones (錬 for 鍊); table cells come out as separate lines |
+| Indra 1.1.2, CPU (M1 Max) | about 8% | about 1 s | single characters only |
+| the Google OCR text already in the PDF | about 96% | n/a | the year cells are scattered through the text |
+
+What this means in practice:
+
+- **NDLOCR-Lite is the model for Japanese print on a weak machine.** It is the only small model here that
+  reads vertical text, and it kept every line of every page.
+- It is about 5 to 7 points behind Surya and Chandra on the event text. For a text someone will quote, read
+  the pages again with Chandra, or check them by hand.
+- Rendering the pages at 300 or 600 dpi did not change its score (90–91% each time).
+- It gives one text line per printed line, each with a box and a confidence, and no table cells. Rebuilding
+  the table is a later step.
+- It reads the sideways "Generated at … / Digitized by Google" stamp as nonsense Latin text. The runner
+  sorts lines by the tool's own reading order, which puts that text at the end of the page.
+- Every model misread a blotted Korean name on one page (鄭誧), each in a different way. Rare names are
+  where all of them fail.
+
+Not tested: other kinds of Japanese material (newspapers, handwriting, pre-Meiji prints; for those the
+library has a separate tool, NDL古典籍OCR-Lite), and any machine other than the M1 Max.
 
 ## Known quirks
 

@@ -20,11 +20,12 @@ import signal
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable
 
-SKILL_VERSION = "1.1.0"
+SKILL_VERSION = "1.2.0"
 HOME = Path(os.environ.get("LOCAL_OCR_HOME", Path.home() / ".cache" / "local-ocr")).expanduser()
 REGISTRY = HOME / "registry.json"
 MODELS_DIR = HOME / "models"
@@ -366,9 +367,70 @@ LABELS = {
 
 
 def norm_label(label: str) -> str:
-    """One label set for all models (Chandra, Surya and Indra spell some labels differently)."""
+    """One label set for all models (Chandra, Surya and Indra spell some labels differently; NDL has its own)."""
     key = (label or "Text").strip().lower().replace("_", "-").replace(" ", "")
     return LABELS.get(key, LABELS.get(key.replace("-", ""), (label or "Text").strip() or "Text"))
+
+
+
+# NDLOCR-Lite writes one XML file per page: PAGE > TEXTBLOCK | BLOCK[TYPE] | LINE, with LINE[X Y WIDTH HEIGHT
+# CONF ORDER STRING TYPE]. ORDER is the reading order over the whole page.
+NDL_BLOCK_LABELS = {"表組": "Table", "図版": "Picture", "柱": "PageHeader", "ノンブル": "PageFooter",
+                    "数式": "Equation", "化学式": "Equation", "組織図": "Picture"}
+NDL_LINE_LABELS = {"キャプション": "Caption", "タイトル本文": "Title", "見出し": "SectionHeader",
+                   "頭注": "Footnote", "割注": "Text", "広告文字": "Text", "本文": "Text"}
+
+
+def ndl_blocks(xml_text: str) -> list[dict[str, Any]]:
+    """NDLOCR-Lite page XML -> blocks in reading order, boxes in image pixels, each with its text lines.
+
+    A TEXTBLOCK or BLOCK becomes one block; a LINE outside any block becomes a block of its own.
+    Lines keep their own box and confidence, so ALTO, PAGE XML and hOCR get real line boxes.
+    """
+    root = ET.fromstring(xml_text)
+    page = root if root.tag == "PAGE" else root.find(".//PAGE")
+    if page is None:
+        return []
+
+    def num(el: ET.Element, key: str, default: float = 0.0) -> float:
+        try:
+            return float(el.get(key, default))
+        except (TypeError, ValueError):
+            return default
+
+    def line(el: ET.Element) -> dict[str, Any]:
+        x, y, w, h = (num(el, k) for k in ("X", "Y", "WIDTH", "HEIGHT"))
+        return {"bbox": [x, y, x + w, y + h], "text": el.get("STRING") or "", "conf": round(num(el, "CONF"), 3),
+                "_order": num(el, "ORDER", 1e9), "_type": el.get("TYPE") or ""}
+
+    blocks = []
+    for child in page:
+        if child.tag == "LINE":
+            lines = [line(child)]
+            label = NDL_LINE_LABELS.get(lines[0]["_type"], "Text")
+            bbox = None
+        elif child.tag in ("TEXTBLOCK", "BLOCK"):
+            lines = sorted((line(el) for el in child.iter("LINE")), key=lambda ln: ln["_order"])
+            label = NDL_BLOCK_LABELS.get(child.get("TYPE") or "", "Text") if child.tag == "BLOCK" else "Text"
+            if lines and len({ln["_type"] for ln in lines}) == 1 and label == "Text":
+                label = NDL_LINE_LABELS.get(lines[0]["_type"], "Text")
+            bbox = None
+            if child.get("WIDTH"):
+                x, y, w, h = (num(child, k) for k in ("X", "Y", "WIDTH", "HEIGHT"))
+                bbox = [x, y, x + w, y + h]
+        else:
+            continue
+        if bbox is None:
+            if not lines:
+                continue
+            bbox = [min(ln["bbox"][0] for ln in lines), min(ln["bbox"][1] for ln in lines),
+                    max(ln["bbox"][2] for ln in lines), max(ln["bbox"][3] for ln in lines)]
+        order = min((ln["_order"] for ln in lines), default=1e9)
+        clean = [{k: v for k, v in ln.items() if not k.startswith("_")} for ln in lines if ln["text"]]
+        blocks.append((order, {"label": label, "bbox": [round(v, 1) for v in bbox],
+                               "text": "\n".join(ln["text"] for ln in clean), "lines": clean}))
+    blocks.sort(key=lambda t: t[0])
+    return [b for _, b in blocks]
 
 
 def esc(s: str) -> str:

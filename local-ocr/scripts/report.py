@@ -150,9 +150,14 @@ def main() -> None:
           "- Raw readings: `rows.jsonl` (one line per page)", ""]
     if data.get("notes"):
         u += ["## Notes", ""] + [f"- {n['text']}" for n in data["notes"]] + [""]
-    u += ["## Licence", "",
-          "Datalab's model weights (Chandra, Surya, Indra) use a modified OpenRAIL-M licence: free for research "
-          "and personal use. When you share the output, credit Datalab (https://www.datalab.to).", ""]
+    if data.get("model") == "ndl":
+        u += ["## Licence", "",
+              "NDLOCR-Lite is published by the National Diet Library of Japan under CC BY 4.0. When you share "
+              "the output, credit the National Diet Library (https://github.com/ndl-lab/ndlocr-lite).", ""]
+    else:
+        u += ["## Licence", "",
+              "Datalab's model weights (Chandra, Surya, Indra) use a modified OpenRAIL-M licence: free for "
+              "research and personal use. When you share the output, credit Datalab (https://www.datalab.to).", ""]
     (a.job / "report.md").write_text("\n".join(u), encoding="utf-8")
 
     # ---------- field-report.md (for GitHub) ----------

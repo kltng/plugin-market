@@ -64,7 +64,7 @@ A Claude Code skill marketplace for academic research, focused on East Asian his
 |-------|-------------|
 | [human-eval-review](human-eval-review/) | Generate a single self-contained HTML file for human-in-the-loop evaluation — confirm candidate matches, pick, rate, judge, or correct model output, then export decisions as JSON |
 | [argue-against-me](argue-against-me/) | Structured academic debate — Claude challenges your thesis from a chosen historiographical school, producing a scorecard, revised thesis, and bibliography gaps |
-| [local-ocr](local-ocr/) | OCR PDFs and scans locally with Datalab's Chandra, Surya, or Indra — checks the hardware, picks the model, resumable runs, exports to JSON, text, ALTO, PAGE XML, TEI |
+| [local-ocr](local-ocr/) | OCR PDFs and scans locally with Datalab's Chandra, Surya, or Indra, or the National Diet Library's NDLOCR-Lite (Japanese print, any laptop) — checks the hardware, picks the model, resumable runs, exports to JSON, text, ALTO, PAGE XML, TEI |
 | [local-audio-transcription](local-audio-transcription/) | Transcribe recordings locally with Whisper, Qwen3-ASR (Cantonese, Chinese dialects), SenseVoice or Parakeet, with speaker labels — asks first whether the material must stay completely offline, proves it on a sample clip, then hands over an offline script; exports text, SRT, VTT, JSON, CSV, TEI |
 | [tei-validator](tei-validator/) | Check TEI P5 files against the official TEI schema, plus broken links, duplicate ids, impossible dates, and undeclared prefixes; works on whole folders |
 
@@ -117,7 +117,7 @@ Most skills work right after install. A few need one more step. Each skill's `SK
 - **Download a database:** [cbdb-local](cbdb-local/), [tgaz-sqlite](tgaz-sqlite/), [cjk-calendar](cjk-calendar/)
 - **Get an API key:** [nlb-singapore](nlb-singapore/) (required), [europeana-collections](europeana-collections/) (a demo key works for testing)
 - **Run a desktop app:** [zotero-local](zotero-local/) needs Zotero 8 open on the same computer
-- **Download a model:** [local-ocr](local-ocr/) downloads an OCR model (0.1–10.6 GB) the first time; its doctor script says which models your computer can run
+- **Download a model:** [local-ocr](local-ocr/) downloads an OCR model (0.1–10.6 GB) the first time; its doctor script says which models your computer can run. NDLOCR-Lite (0.16 GB) runs on any laptop
 - **Download a model:** [local-audio-transcription](local-audio-transcription/) downloads a speech model (0.25–4.7 GB) the first time and needs `ffmpeg`; its doctor script says which models your computer can run
 - **Download a schema:** [tei-validator](tei-validator/) downloads the TEI schema (1 MB) the first time and uses `xmllint` (built into macOS)
 
@@ -177,7 +177,7 @@ These skills are thin wrappers. The real work is the data, services and software
 | historical-timeline | TimelineJS3, Northwestern University Knight Lab | MPL-2.0 |
 | historical-map | Leaflet (Volodymyr Agafonkin and contributors); OpenStreetMap contributors; aourednik/historical-basemaps; Academia Sinica CCTS; MapWarper (Tim Waters); Stadia Maps, Stamen Design, CARTO; pointhi/leaflet-color-markers | BSD 2-Clause; ODbL; GPL-3.0; others differ by layer |
 | tei-validator | TEI Consortium (TEI P5 Guidelines and schema); libxml2 (`xmllint`) | CC BY 3.0 and BSD 2-Clause (TEI) |
-| local-ocr | Datalab: Chandra, Surya and Indra OCR models; `mlx-vlm` (Prince Canuma) | Code Apache 2.0; weights under Datalab's modified OpenRAIL-M |
+| local-ocr | Datalab: Chandra, Surya and Indra OCR models; `mlx-vlm` (Prince Canuma); National Diet Library of Japan: NDLOCR-Lite | Datalab: code Apache 2.0, weights under Datalab's modified OpenRAIL-M. NDLOCR-Lite: CC BY 4.0 |
 | local-audio-transcription | Whisper (OpenAI); Qwen3-ASR (Alibaba Qwen); SenseVoice (FunAudioLLM); Parakeet (NVIDIA); pyannote and 3D-Speaker (speaker labels); mlx-whisper, faster-whisper, mlx-audio, parakeet-mlx, sherpa-onnx | MIT; Apache 2.0; FunASR model licence; CC-BY-4.0 |
 
 If you run one of these services and the credit is wrong or incomplete, please open an issue.

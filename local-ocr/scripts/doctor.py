@@ -35,7 +35,21 @@ MODEL_FILES = {
     "indra": [
         {"repo": "datalab-to/indra-ocr", "need": ".onnx", "gb": 0.1, "backends": ["cpu"]},
     ],
+    # NDLOCR-Lite keeps its ONNX models in its own cache folder, not in the Hugging Face cache.
+    "ndl": [
+        {"dir": "ndlocr-lite/models/v2", "need": ".onnx", "gb": 0.16, "backends": ["cpu"]},
+    ],
 }
+
+
+def ndl_cache() -> Path:
+    """Where ndlocr-lite 2.x stores its models (see its README)."""
+    system = platform.system()
+    if system == "Windows":
+        return Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    if system == "Darwin":
+        return Path.home() / "Library" / "Caches"
+    return Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")).expanduser()
 
 
 def hf_cache() -> Path:
@@ -51,6 +65,9 @@ def present(entry: dict[str, Any]) -> bool:
     if "local" in entry:
         root = MODELS_DIR / entry["local"]
         return root.is_dir() and any(f.name.endswith(entry["need"]) for f in root.iterdir())
+    if "dir" in entry:
+        root = ndl_cache() / entry["dir"]
+        return root.is_dir() and sum(f.name.endswith(entry["need"]) for f in root.iterdir()) >= 4
     snaps = hf_cache() / ("models--" + entry["repo"].replace("/", "--")) / "snapshots"
     if not snaps.is_dir():
         return False
@@ -82,6 +99,11 @@ def recommend(m: dict[str, Any], tools: dict[str, bool], cached: dict[str, list[
     rec["indra"] = {"verdict": "good", "backend": "cpu",
                     "why": "1M-parameter model on CPU, about 0.1 s per page. Horizontal print only: "
                            "it fails on vertical (top-to-bottom) Chinese or Japanese."}
+
+    # NDLOCR-Lite: small, CPU only, made for Japanese print (vertical and horizontal).
+    rec["ndl"] = {"verdict": "good", "backend": "cpu",
+                  "why": "National Diet Library's light model on CPU, about 1-2 s per page. Made for Japanese "
+                         "print from the Meiji period on, vertical or horizontal. Not for other scripts."}
 
     # Surya 2.5
     if mac and tools["llama-server"]:
@@ -128,7 +150,8 @@ def recommend(m: dict[str, Any], tools: dict[str, bool], cached: dict[str, list[
         used = [(e, ok) for e, ok in zip(MODEL_FILES[name], cached[name]) if r["backend"] in e["backends"]]
         r["downloaded"] = bool(used) and all(ok for _, ok in used)
         r["download_gb"] = round(sum(e["gb"] for e, ok in used if not ok), 1)
-        r["other_copies"] = [e.get("repo") or e.get("local") for e, ok in zip(MODEL_FILES[name], cached[name])
+        r["other_copies"] = [e.get("repo") or e.get("local") or e.get("dir")
+                             for e, ok in zip(MODEL_FILES[name], cached[name])
                              if ok and (e, ok) not in used]
     return rec
 
@@ -166,7 +189,7 @@ def main() -> None:
     print(f"Disk:    {disk['hf_cache_free_gb']} GB free where models go ({disk['hf_cache']})")
     print()
     print("Models:")
-    for name in ("chandra", "surya", "indra"):
+    for name in ("chandra", "surya", "ndl", "indra"):
         r = rec[name]
         if r["verdict"] == "no":
             have = ""

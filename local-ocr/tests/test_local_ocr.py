@@ -233,5 +233,62 @@ class TestIssue30(unittest.TestCase):
         self.assertEqual(json.loads((job / "export/json/a.json").read_text())["pages"][0]["coords"], "original")
 
 
+# Real NDLOCR-Lite 2.0.0 output, shortened: a table block, a text block with the library stamp, a loose line.
+NDL_XML = """<OCRDATASET>
+<PAGE IMAGENAME="00004.png" WIDTH="1189" HEIGHT="1800">
+<TEXTBLOCK CONF="0.353">
+    <LINE TYPE="キャプション" X="843" Y="1756" WIDTH="93" HEIGHT="15" CONF="0.565" ORDER="29" STRING="Original from" />
+    <LINE TYPE="本文" X="184" Y="1751" WIDTH="227" HEIGHT="43" CONF="0.518" ORDER="26" STRING="Digitized by Google" />
+    <SHAPE><POLYGON POINTS="184,1748,184,1796,1013,1796,1013,1748" /></SHAPE>
+</TEXTBLOCK>
+<BLOCK TYPE="表組" X="172" Y="243" WIDTH="858" HEIGHT="1345" CONF="0.988">
+    <LINE TYPE="本文" X="909" Y="581" WIDTH="30" HEIGHT="183" CONF="0.88" ORDER="2" STRING="○高麗忠穆王元" />
+    <LINE TYPE="本文" X="976" Y="511" WIDTH="30" HEIGHT="576" CONF="0.905" ORDER="0" STRING="(日本古刻書史曰く)" />
+</BLOCK>
+<LINE TYPE="本文" X="710" Y="1553" WIDTH="55" HEIGHT="29" CONF="0.809" ORDER="12" STRING="1346" />
+</PAGE>
+</OCRDATASET>"""
+
+
+class TestNdl(unittest.TestCase):
+    def test_ndl_blocks_reading_order_labels_and_line_boxes(self):
+        blocks = _common.ndl_blocks(NDL_XML)
+        self.assertEqual([b["label"] for b in blocks], ["Table", "Text", "Text"])   # the stamp comes last
+        table = blocks[0]
+        self.assertEqual(table["bbox"], [172.0, 243.0, 1030.0, 1588.0])              # x, y, x+w, y+h
+        self.assertEqual(table["text"], "(日本古刻書史曰く)\n○高麗忠穆王元")          # lines by ORDER
+        self.assertEqual(table["lines"][0], {"bbox": [976.0, 511.0, 1006.0, 1087.0], "text": "(日本古刻書史曰く)",
+                                             "conf": 0.905})
+        self.assertEqual(blocks[1]["text"], "1346")
+        self.assertEqual(blocks[2]["text"], "Digitized by Google\nOriginal from")
+        self.assertEqual(blocks[2]["bbox"], [184.0, 1751.0, 936.0, 1794.0])          # no box given: from its lines
+
+    def test_ndl_blocks_empty_page(self):
+        self.assertEqual(_common.ndl_blocks('<OCRDATASET><PAGE IMAGENAME="a.png" WIDTH="1" HEIGHT="1"/></OCRDATASET>'), [])
+
+    def test_ndl_rows_export_with_line_boxes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            row = {"page": "00001", "status": "ok", "model": "ndl", "backend": "cpu", "seconds": 1.0,
+                   "blocks": _common.ndl_blocks(NDL_XML)}
+            job = make_job(Path(tmp), [row], pages=1)
+            with mock.patch.object(sys, "argv", ["export.py", str(job), "--formats", "txt,alto,pagexml"]):
+                export.main()
+            self.assertIn("○高麗忠穆王元", (job / "export/txt/a.txt").read_text())
+            alto = (job / "export/alto/a/00001.xml").read_text()
+            ET.fromstring(alto)
+            self.assertIn('HPOS="976" VPOS="511" WIDTH="30" HEIGHT="576"', alto)     # the line's own box
+
+    def test_doctor_recommends_ndl_on_any_machine(self):
+        tools = {t: False for t in ("uv", "llama-server", "docker", "nvidia-smi", "gh")}
+        cached = {k: [False] * len(v) for k, v in doctor.MODEL_FILES.items()}
+        with mock.patch.object(doctor, "apple_silicon", return_value=False), \
+                mock.patch.object(doctor, "nvidia_gpus", return_value=[]):
+            rec = doctor.recommend({"ram_gb": 4}, tools, cached)
+        self.assertEqual((rec["ndl"]["verdict"], rec["ndl"]["backend"]), ("good", "cpu"))
+        self.assertFalse(rec["ndl"]["downloaded"])
+        self.assertEqual(rec["ndl"]["download_gb"], 0.2)
+        self.assertEqual(rec["chandra"]["verdict"], "no")
+
+
 if __name__ == "__main__":
     unittest.main()

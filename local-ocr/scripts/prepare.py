@@ -4,7 +4,7 @@
 # ///
 """Make an OCR job folder from PDFs, images, or folders of either (a whole corpus is fine).
 
-    uv run prepare.py SOURCE [SOURCE ...] --job JOB --model chandra|surya|indra
+    uv run prepare.py SOURCE [SOURCE ...] --job JOB --model chandra|surya|ndl|indra
                       [--name NAME] [--pages 1-20,35] [--dpi 200] [--long-side 2000]
                       [--formats json,txt] [--brief brief.json]
 
@@ -77,7 +77,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("sources", nargs="+", type=Path)
     ap.add_argument("--job", type=Path, required=True)
-    ap.add_argument("--model", choices=["chandra", "surya", "indra"], required=True)
+    ap.add_argument("--model", choices=["chandra", "surya", "ndl", "indra"], required=True)
     ap.add_argument("--name")
     ap.add_argument("--pages", help="pages of each PDF to take, e.g. 1-20,35 (default all)")
     ap.add_argument("--dpi", type=int, default=200, help="PDF render resolution (default 200)")

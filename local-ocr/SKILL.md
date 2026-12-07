@@ -1,38 +1,44 @@
 ---
 name: local-ocr
 description: >-
-  OCR PDFs, page images, or a whole corpus on the user's own computer with Datalab's open models:
-  Chandra OCR 2 (most accurate), Surya OCR 2.5 (fast, good on clean print) and Indra OCR (tiny, CPU only).
+  OCR PDFs, page images, or a whole corpus on the user's own computer with open models: Datalab's
+  Chandra OCR 2 (most accurate), Surya OCR 2.5 (fast, good on clean print) and Indra OCR (tiny, CPU only),
+  and the National Diet Library's NDLOCR-Lite (small, CPU only, for Japanese print, vertical or horizontal).
   Starts with a short interview (what the documents are, script and writing direction, quality goal,
   output formats), checks the hardware (Apple Silicon, NVIDIA GPU, memory, disk) and what is already
   downloaded or half done, picks the model the machine can run, downloads it once, runs a smoke test,
   then the full job (resumable), and exports JSON, plain text, Markdown, HTML, ALTO XML, PAGE XML, TEI or
   hOCR. Ends with a run report and a field report that can be posted as a GitHub issue. Use when the user
   wants to OCR, transcribe or "make searchable" a PDF, scans or a book locally, asks which OCR model their
-  machine can handle, mentions Chandra, Surya, Indra or Datalab, or wants ALTO/PAGE XML from scans.
-version: 1.1.1
+  machine can handle, mentions Chandra, Surya, Indra, Datalab, NDLOCR or NDLOCR-Lite, or wants ALTO/PAGE
+  XML from scans.
+version: 1.2.0
 license: MIT
 author: Kwok-leong Tang
 contributors:
   - Claude (Anthropic)
 ---
 
-# Local OCR (Chandra, Surya, Indra)
+# Local OCR (Chandra, Surya, NDLOCR-Lite, Indra)
 
 ## Overview
 
 This skill runs OCR on the user's own machine. Nothing is sent to a cloud service, except that each
-model is downloaded once from Hugging Face. It uses three open models from Datalab (https://www.datalab.to):
+model is downloaded once. It uses three open models from Datalab (https://www.datalab.to) and NDLOCR-Lite
+from the National Diet Library of Japan (https://github.com/ndl-lab/ndlocr-lite):
 
 | Model | Size | Runs on | Speed (one page) | Best for |
 |---|---|---|---|---|
 | **Chandra OCR 2** | 5.2 GB (8-bit MLX) / 10.6 GB (full) | Apple Silicon with 16 GB+, or NVIDIA GPU with 16 GB+ | about 35–55 s | the best text: old prints, vertical CJK, mixed layouts, tables |
 | **Surya OCR 2.5** | 1.4–2 GB | Apple Silicon, NVIDIA, or CPU (slow) | about 3–8 s | big, clean printed books; a fast searchable draft |
+| **NDLOCR-Lite** | 0.16 GB | any computer, CPU only | about 1–2 s | Japanese print from the Meiji period on, vertical or horizontal; weak machines |
 | **Indra OCR** | 0.1 GB | any computer, CPU only | about 0.1–0.5 s | modern horizontal print, quick text, weak machines |
 
-All three give layout blocks (heading, text, footnote, page header, picture, table …) with boxes, so
-the XML formats keep the page layout. The numbers come from a 150-page test on Chinese books
-(`references/models.md`). Short version: Chandra is the most accurate, Surya is close on clean print, and
+All four give layout blocks (heading, text, footnote, page header, picture, table …) with boxes, so
+the XML formats keep the page layout. NDLOCR-Lite and Indra also give a box for every line. The Datalab
+numbers come from a 150-page test on Chinese books, the NDLOCR-Lite numbers from a five-page test on a
+1922 Japanese table (`references/models.md`). Short version: Chandra is the most accurate, Surya is close
+on clean print, NDLOCR-Lite is the one small model that reads vertical Japanese, and
 **Indra cannot read vertical (top-to-bottom) Chinese or Japanese**.
 
 Every script is in `scripts/` and runs with `uv run`. The runners carry their own dependencies (PEP 723),
@@ -107,14 +113,19 @@ field report uses the non-private keys.
 
 ### 3. Choose the model
 
-Combine the material with the doctor's verdicts:
+**If the user has named a model, use that model.** Do not offer the others, and do not switch by
+yourself. Say so only if the model cannot work at all on this material (for example Indra on vertical
+text) or on this machine.
+
+Otherwise combine the material with the doctor's verdicts:
 
 | Material | First choice | Fallback |
 |---|---|---|
 | Vertical CJK (classical prints, manuscripts) | Chandra | Surya (draft only). **Never Indra.** |
+| Japanese print from the Meiji period on, on a machine that cannot run Chandra or Surya, or when speed matters more than the last few percent | NDLOCR-Lite | Surya; Chandra for the best text |
 | Hard pages: worn, faint, tables, mixed scripts, notes between lines | Chandra | Surya, then check the flagged pages |
 | Clean modern print, many pages | Surya | Chandra if the time is there; Indra if the machine is weak |
-| Modern horizontal print on a weak machine, or a quick look | Indra | Surya on CPU (slow) |
+| Modern horizontal print on a weak machine, or a quick look | Indra (NDLOCR-Lite for Japanese) | Surya on CPU (slow) |
 | Handwriting | Chandra | none of these is good; say so |
 
 Tell the user the plan in one short paragraph: the model, why, the download size, the time (pages × the
@@ -144,7 +155,22 @@ Backends are picked automatically (`--backend` overrides):
 |---|---|---|---|
 | `run_chandra.py` | `mlx` (8-bit) | `hf` (PyTorch, full model) | not supported |
 | `run_surya.py` | `llamacpp` if `llama-server` is installed (fastest), else `mlx` (builds an 8-bit copy once) | `vllm` with Docker, else `llamacpp` | `llamacpp` (slow) |
+| `run_ndl.py` | `cpu` | `cpu` | `cpu` |
 | `run_indra.py` | `cpu` | `cpu` | `cpu` |
+
+**NDLOCR-Lite needs Python 3.11 or 3.12.** Always write `--python 3.12` in its commands, so that a
+Python version set elsewhere on the machine cannot break it (`uv` downloads Python 3.12 if it is missing):
+
+```bash
+uv run SCRIPTS/prepare.py BOOK.pdf --job ~/ocr-jobs/NAME --model ndl --formats txt,html
+uv run --python 3.12 SCRIPTS/run_ndl.py ~/ocr-jobs/NAME --setup     # downloads about 160 MB of models
+uv run --python 3.12 SCRIPTS/run_ndl.py ~/ocr-jobs/NAME --limit 1   # smoke test
+uv run --python 3.12 SCRIPTS/run_ndl.py ~/ocr-jobs/NAME             # the rest, about 1–2 s per page
+```
+
+NDLOCR-Lite reads the sideways library stamp on Google-digitized scans as noise; the runner puts those
+lines at the end of the page. It was trained on Japanese print, so do not use it for Chinese woodblock
+books, Korean, or Western languages.
 
 ### 5. Smoke test
 
@@ -290,12 +316,24 @@ uv run SCRIPTS/run_indra.py D:/ocr-jobs/letters --limit 10
 uv run SCRIPTS/run_indra.py D:/ocr-jobs/letters            # about 0.5 s per page
 ```
 
+A 1922 Japanese book (vertical print) on any laptop, text and a reading page wanted:
+
+```bash
+uv run SCRIPTS/doctor.py                                   # ndl GOOD on every machine
+uv run SCRIPTS/prepare.py ~/Downloads/nenpyo.pdf --job ~/ocr-jobs/nenpyo --model ndl --formats txt,html
+uv run --python 3.12 SCRIPTS/run_ndl.py ~/ocr-jobs/nenpyo --limit 1   # smoke test, then look at the page
+uv run --python 3.12 SCRIPTS/run_ndl.py ~/ocr-jobs/nenpyo             # about 1–2 s per page
+uv run SCRIPTS/export.py ~/ocr-jobs/nenpyo
+```
+
 ## Resources
 
 - `references/models.md`: the three models, the test results, hardware needs, licences.
 - `references/api_reference.md`: every script and option, the job folder, the row format, and the exports.
 - Datalab: Chandra https://github.com/datalab-to/chandra, Surya https://github.com/datalab-to/surya,
   Indra https://github.com/datalab-to/indra; models at https://huggingface.co/datalab-to
+- National Diet Library: NDLOCR-Lite https://github.com/ndl-lab/ndlocr-lite (how to use it:
+  https://lab.ndl.go.jp/data_set/ndlocrlite-usage/)
 - Tests (offline, no models): `cd local-ocr && python3 -m unittest discover -s tests`
 
 ## Feedback and Citation
@@ -309,7 +347,9 @@ uv run SCRIPTS/run_indra.py D:/ocr-jobs/letters            # about 0.5 s per pag
 
 Field reports from finished jobs (step 8) are welcome too. Use the title `[local-ocr] field report: ...`.
 
-**Credit the source.** The reading is done by models from [Datalab](https://www.datalab.to) (Vikas Paruchuri and the Datalab team). Name the model and its version in anything you publish from the output.
+**Credit the source.** The reading is done by models from [Datalab](https://www.datalab.to) (Vikas Paruchuri and the Datalab team) or by [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) from the National Diet Library of Japan (NDL Lab). Name the model and its version in anything you publish from the output.
+
+- **NDLOCR-Lite.** Its README says: 「本プログラムは、国立国会図書館がCC BY 4.0ライセンスで公開するものです。」 (the program is published by the National Diet Library under CC BY 4.0), so credit the National Diet Library and link the repository. The README gives no citation wording (checked 2026-12-07). Its layout model uses a DINOv3-distilled backbone, and the README asks users of the bundled models to follow the [DINOv3 licence](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md) as well. The points below are about the Datalab models.
 
 - **Licence.** The code is Apache 2.0. The weights use Datalab's modified OpenRAIL-M licence. Research and personal use are free. For companies the limit differs by model: US$2M in yearly revenue or funding for Chandra, US$5M for Surya, US$20M for Indra. Use that competes with Datalab's own products is not allowed.
 - **What the licence asks when you share output.** Credit Datalab, link the model, link or include the licence, and say what you changed. The licence also says its terms carry over to the output and to work derived from it. If you plan to publish a large OCR corpus, read the licence text first ([Chandra](https://github.com/datalab-to/chandra/blob/master/MODEL_LICENSE), [Surya](https://github.com/datalab-to/surya/blob/master/MODEL_LICENSE), [Indra](https://huggingface.co/datalab-to/indra-ocr/blob/main/LICENSE)).
